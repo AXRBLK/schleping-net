@@ -800,12 +800,12 @@ function openSchlepForm() {
     <div class="route single">
       <div class="route-head"><div class="route-label"><span class="only-single">${esc(t('To'))}</span><span class="only-multi">${esc(t('Destinations'))}</span></div>
         <div class="seg trip-mode" role="group" aria-label="${esc(t('Trip type'))}"><button type="button" class="on" data-mode="single" aria-pressed="true">${esc(t('Single city'))}</button><button type="button" data-mode="multi" aria-pressed="false">${esc(t('Multi-city'))}</button></div></div>
-      <div class="stop-cols only-multi"><span>${esc(t('Arrive'))}</span><span>${esc(t('City'))}</span></div>
+      <div class="stop-cols only-multi"><span>${esc(t('City'))}</span><span>${esc(t('Arrive'))}</span></div>
       <div id="stops"></div>
     </div>
     <div class="route return">
       <div class="route-label">${esc(t('Return'))}</div>
-      <div class="stop-row return-row"><input type="date" name="end" class="mini-date" aria-label="${esc(t('Return date'))}"><div class="stop-pick" id="return-pick"></div></div>
+      <div class="stop-row return-row"><div class="stop-pick" id="return-pick"></div><input type="date" name="end" class="mini-date" aria-label="${esc(t('Return date'))}"></div>
       <div class="hint">${esc(t('Assumes you head home. Change the city if the trip ends somewhere else, or clear it for a one-way trip.'))}</div>
     </div>
     ${bags.length ? `<label>${esc(t('Bags carried'))}</label><div class="checks">${bags.map((b) => `<label><input type="checkbox" name="bag" value="${esc(b.id)}"> ${esc(bagName(b))}</label>`).join('')}</div>` : `<p class="note">${esc(t('Add a bag to your trunk first if you want to tag what you carried.'))}</p>`}
@@ -845,8 +845,8 @@ function openSchlepForm() {
   const makeRow = (at) => {
     const row = document.createElement('div');
     row.className = 'stop-row' + (at === 0 ? ' first' : '');
-    row.innerHTML = `<input type="date" class="mini-date only-multi" aria-label="${esc(t('Arrival date'))}" title="${esc(t('Arrival date. It also ends the stop above.'))}">
-      <div class="stop-pick"></div>
+    row.innerHTML = `<div class="stop-pick"></div>
+      <input type="date" class="mini-date only-multi" aria-label="${esc(t('Arrival date'))}" title="${esc(t('Arrival date. It also ends the stop above.'))}">
       <button type="button" class="stop-btn add only-multi" aria-label="${esc(t('Add a stop after this one'))}" title="${esc(t('Add a stop'))}">+</button>
       ${at === 0 ? '<span class="only-multi"></span>' : `<button type="button" class="stop-btn del only-multi" aria-label="${esc(t('Remove this stop'))}" title="${esc(t('Remove'))}">✕</button>`}`;
     const entry = { row, picker: cityPicker($('.stop-pick', row), null), date: $('.mini-date', row) };
@@ -869,7 +869,7 @@ function openSchlepForm() {
     if (multi === isMulti()) return;
     routeEl.classList.toggle('single', !multi);
     form.querySelectorAll('.trip-mode button').forEach((b) => { const on = b === btn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    if (multi) { if (!first.date.value) first.date.value = form.start.value; if (stops.length === 1) $('.add', first.row).click(); }
+    if (multi) { if (!first.date.value) first.date.value = form.start.value; $('.stop-pick input', first.row).focus(); }
     else stops.splice(1).forEach((x) => x.row.remove());
     syncDates();
   }));
