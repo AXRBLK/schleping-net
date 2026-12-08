@@ -797,10 +797,9 @@ function openSchlepForm() {
     <label>${esc(t('Title'))}<input name="title" maxlength="80" placeholder="${esc(t('Two weeks, one bag'))}"></label>
     <label class="date-only">${esc(t('Start'))}<input type="date" name="start"></label>
     <label>${esc(t('From'))}<div id="from-pick"></div></label>
-    <div class="route single">
-      <div class="route-head"><div class="route-label"><span class="only-single">${esc(t('To'))}</span><span class="only-multi">${esc(t('Destinations'))}</span></div>
-        <div class="seg trip-mode" role="group" aria-label="${esc(t('Trip type'))}"><button type="button" class="on" data-mode="single" aria-pressed="true">${esc(t('Single city'))}</button><button type="button" data-mode="multi" aria-pressed="false">${esc(t('Multi-city'))}</button></div></div>
-      <div class="stop-cols only-multi"><span>${esc(t('City'))}</span><span>${esc(t('Arrive'))}</span></div>
+    <div class="route">
+      <div class="route-label">${esc(t('Destinations'))}</div>
+      <div class="stop-cols"><span>${esc(t('City'))}</span><span>${esc(t('Arrive'))}</span></div>
       <div id="stops"></div>
     </div>
     <div class="route return">
@@ -811,14 +810,14 @@ function openSchlepForm() {
     ${bags.length ? `<label>${esc(t('Bags carried'))}</label><div class="checks">${bags.map((b) => `<label><input type="checkbox" name="bag" value="${esc(b.id)}"> ${esc(bagName(b))}</label>`).join('')}</div>` : `<p class="note">${esc(t('Add a bag to your trunk first if you want to tag what you carried.'))}</p>`}
     <label>${esc(t('Notes'))}<textarea name="notes" maxlength="500"></textarea></label>`,
   async (f) => {
-    const a = from.value, multi = isMulti();
+    const a = from.value;
     if (!a) return t('Pick where the schlep starts');
     if (stops.some((x) => !x.picker.value)) return stops.length > 1 ? t('Pick a city for every stop, or remove the empty one') : t('Pick a destination');
     if (!ret.value && ret.text) return t('Pick the return city from the list, or clear it for a one-way trip');
-    const arrivals = multi ? stops.map((x) => x.date.value) : [];
+    const arrivals = stops.map((x) => x.date.value);
     const dates = [f.start.value, ...arrivals, f.end.value].filter(Boolean);
     for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return t('Dates need to run in order');
-    const route = stops.map((x, i) => ({ label: x.picker.value.label, lat: x.picker.value.lat, lng: x.picker.value.lng, start: multi ? x.date.value : i ? '' : f.start.value }));
+    const route = stops.map((x, i) => ({ label: x.picker.value.label, lat: x.picker.value.lat, lng: x.picker.value.lng, start: x.date.value || (i ? '' : f.start.value) }));
     const last = route[route.length - 1], before = new Set(world.schleps.map((s) => s.id)), r = ret.value;
     await call('addSchlep', { title: f.title.value, origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng,
       stops: route, return: r ? { label: r.label, lat: r.lat, lng: r.lng } : null,
@@ -835,20 +834,19 @@ function openSchlepForm() {
 
   // Destinations. Single city: just "To". Multi-city: each row has its arrival date, a + to
   // add a stop right below it, and a remove button. An arrival ends the stop before it.
-  const routeEl = $('.route', form), box = $('#stops', form), stops = [];
-  const isMulti = () => !routeEl.classList.contains('single');
-  const prevDate = (i) => { for (let k = i - 1; k >= 0; k--) if (stops[k].date.value) return stops[k].date.value; return form.start.value; };
+  const box = $('#stops', form), stops = [];
+    const prevDate = (i) => { for (let k = i - 1; k >= 0; k--) if (stops[k].date.value) return stops[k].date.value; return form.start.value; };
   const syncDates = () => {
-    if (isMulti()) stops.forEach((x, i) => { x.date.min = prevDate(i) || ''; });
-    form.end.min = (isMulti() ? prevDate(stops.length) : form.start.value) || '';
+    stops.forEach((x, i) => { x.date.min = prevDate(i) || ''; });
+    form.end.min = prevDate(stops.length) || '';
   };
   const makeRow = (at) => {
     const row = document.createElement('div');
     row.className = 'stop-row' + (at === 0 ? ' first' : '');
     row.innerHTML = `<div class="stop-pick"></div>
-      <input type="date" class="mini-date only-multi" aria-label="${esc(t('Arrival date'))}" title="${esc(t('Arrival date. It also ends the stop above.'))}">
-      <button type="button" class="stop-btn add only-multi" aria-label="${esc(t('Add a stop after this one'))}" title="${esc(t('Add a stop'))}">+</button>
-      ${at === 0 ? '<span class="only-multi"></span>' : `<button type="button" class="stop-btn del only-multi" aria-label="${esc(t('Remove this stop'))}" title="${esc(t('Remove'))}">✕</button>`}`;
+      <input type="date" class="mini-date" aria-label="${esc(t('Arrival date'))}" title="${esc(t('Arrival date. It also ends the stop above.'))}">
+      <button type="button" class="stop-btn add" aria-label="${esc(t('Add a stop after this one'))}" title="${esc(t('Add a stop'))}">+</button>
+      ${at === 0 ? '<span></span>' : `<button type="button" class="stop-btn del" aria-label="${esc(t('Remove this stop'))}" title="${esc(t('Remove'))}">✕</button>`}`;
     const entry = { row, picker: cityPicker($('.stop-pick', row), null), date: $('.mini-date', row) };
     entry.date.value = prevDate(at) || '';
     entry.date.addEventListener('change', syncDates);
@@ -864,15 +862,6 @@ function openSchlepForm() {
   };
   const first = makeRow(0);
   stops.push(first); box.appendChild(first.row);
-  form.querySelectorAll('.trip-mode button').forEach((btn) => btn.addEventListener('click', () => {
-    const multi = btn.dataset.mode === 'multi';
-    if (multi === isMulti()) return;
-    routeEl.classList.toggle('single', !multi);
-    form.querySelectorAll('.trip-mode button').forEach((b) => { const on = b === btn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    if (multi) { if (!first.date.value) first.date.value = form.start.value; $('.stop-pick input', first.row).focus(); }
-    else stops.splice(1).forEach((x) => x.row.remove());
-    syncDates();
-  }));
   form.start.addEventListener('change', () => { if (!first.date.value || first.date.value < form.start.value) first.date.value = form.start.value; syncDates(); });
   form.end.addEventListener('change', syncDates);
   syncDates();
