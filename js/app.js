@@ -4,6 +4,7 @@ import { createGlobe, zoomForScale } from './globe.js';
 import { createMap } from './map.js';
 import { prepareBagPhoto } from './cutout.js';
 import { photoGps } from './exif.js';
+import { startPixelSave } from './saveanim.js';
 import { searchCities, CITIES } from './data/cities.js';
 import { slug } from './data/catalog.js';
 import { CATEGORIES } from './data/catalog.js';
@@ -585,7 +586,15 @@ function openBagForm() {
   async (f) => {
     if (!f.brand.value.trim() || !f.model.value.trim()) return t('Brand and model are required');
     if (busy) return t('Still preparing the photo');
-    await call('addBag', { brand_name: f.brand.value, model_name: f.model.value, category: f.category.value, style_tags: tags.values.join(','), nickname: f.nickname.value, image_data: photo || '', places: JSON.stringify(places.values) });
+    // Pixel-build the bag while it saves: its photo, or its category's outline.
+    const dlg = $('#modal'), category = matched ? matched.category : f.category.value;
+    const anim = startPixelSave(dlg, { image: photo, glyph: glyphFor(category), label: t('PACKING') });
+    dlg.dataset.saving = '1';
+    try {
+      await call('addBag', { brand_name: f.brand.value, model_name: f.model.value, category: f.category.value, style_tags: tags.values.join(','), nickname: f.nickname.value, image_data: photo || '', places: JSON.stringify(places.values) });
+      await anim.finish();
+    } catch (e) { anim.fail(); throw e; }
+    finally { delete dlg.dataset.saving; }
     select(world.me); toast(t('Bag saved to your trunk'));
   });
   const known = $('#known', form), nm = $('#newmodel', form);
@@ -797,6 +806,7 @@ document.addEventListener('click', async (e) => {
     case 'zoom-out': state.flat ? mapApi.zoomBy(-1) : globe.zoomBy(1 / 1.8); break;
   }
 });
+$('#modal').addEventListener('cancel', (e) => { if ($('#modal').dataset.saving) e.preventDefault(); });
 $('#q').addEventListener('input', (e) => runSearch(e.target.value));
 $('#q').addEventListener('focus', (e) => runSearch(e.target.value));
 document.addEventListener('keydown', (e) => {

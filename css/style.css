@@ -237,3 +237,9 @@ input.caps::placeholder { letter-spacing: .04em; }
 .chip.sample { color: var(--dim); border-style: dashed; vertical-align: middle; font-size: 10px; }
 .sample-vote { color: var(--dim); }
 .tabs button { padding: 10px 2px; font-size: 10px; letter-spacing: .03em; white-space: nowrap; }
+
+/* ---------- pixel-build save animation ---------- */
+.pixel-save { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--bg); }
+.pixel-save canvas { width: 216px; height: 216px; image-rendering: pixelated; background: repeating-conic-gradient(var(--checker) 0 25%, transparent 0 50%) 0 0 / 24px 24px; border: 1px solid var(--line); }
+.ps-label { font: 700 13px var(--mono); letter-spacing: .14em; color: var(--neon); min-width: 140px; text-align: center; }
+.pixel-save.saved canvas { border-color: var(--neon); box-shadow: 0 0 0 3px color-mix(in srgb, var(--neon) 25%, transparent); transition: box-shadow .25s; }
