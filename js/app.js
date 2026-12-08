@@ -200,7 +200,8 @@ function layers() {
   for (const [key, list] of groups) {
     const hasSel = sel && list.includes(sel), hit = list.filter((s) => matches(s.id, state.filter));
     const c = city(list[0].home_city);
-    points.push({ id: 'home:' + key, kind: 'home', lat: list[0].home_lat, lng: list[0].home_lng, r: 3.5 + 1.6 * Math.sqrt(list.length - 1), members: list.map((s) => s.id),
+    const shown = hasSel ? [sel] : list, rings = shown.flatMap((x) => bagsOf(x.id).map((b, i) => i)).slice(0, 6);
+    points.push({ id: 'home:' + key, kind: 'home', lat: list[0].home_lat, lng: list[0].home_lng, r: 3.5 + 1.6 * Math.sqrt(list.length - 1), members: list.map((s) => s.id), rings,
       label: hasSel ? `@${sel.handle} · ${c}` : list.length > 1 ? `${c} · ${plural(list.length, '{n} schleper', '{n} schlepers')}` : `@${list[0].handle} · ${c}`,
       selected: hasSel, showLabel: hasSel || (!!state.filter && hit.length > 0), dim: sel ? !hasSel : state.filter ? !hit.length : false });
   }
@@ -238,14 +239,20 @@ function langButton() {
   const l = getLang(), cc = flagFor(l, ccOf(me()) || browserRegion());
   return `<button class="lang-btn" data-act="lang-menu" aria-haspopup="listbox" aria-expanded="${!$('#lang-pop').hidden}" title="${esc(t('Language'))}: ${esc(langInfo(l).name)}">${flagImg(cc)}<span>${esc(l.split('-')[0].toUpperCase())}</span></button>`;
 }
-// Accent colour: ?accent= in the URL (to try one), then the config sheet's "accent" setting.
-const ACCENTS = ['green', 'turquoise', 'cyan', 'mint', 'ultraviolet', 'magenta'];
-function applyAccent() {
-  let want = ''; try { want = new URLSearchParams(location.search).get('accent') || ''; } catch (e) { /* ignore */ }
-  want = String(want || cfg().accent || 'ultraviolet').toLowerCase().trim();
-  if (!ACCENTS.includes(want)) want = 'ultraviolet';
-  if (document.documentElement.dataset.accent === want) return;
-  document.documentElement.dataset.accent = want;
+// Colour scheme: ?scheme= in the URL (to preview), then the signed-in schleper's own choice,
+// then this browser's last choice, then the config sheet's "scheme" setting.
+const SCHEMES = ['tron', 'flight', 'canopy'];
+function currentScheme() {
+  let want = ''; try { want = new URLSearchParams(location.search).get('scheme') || ''; } catch (e) { /* ignore */ }
+  const m = me(); let saved = ''; try { saved = localStorage.getItem('schlep.scheme') || ''; } catch (e) { /* ignore */ }
+  for (const c of [state.schemePreview, want, m && m.scheme, saved, cfg().scheme]) { const v = String(c || '').toLowerCase().trim(); if (SCHEMES.includes(v)) return v; }
+  return 'tron';
+}
+function applyScheme(force) {
+  const want = force || currentScheme();
+  if (force) { try { localStorage.setItem('schlep.scheme', force); } catch (e) { /* ignore */ } }
+  if (document.documentElement.dataset.scheme === want) return;
+  document.documentElement.dataset.scheme = want;
   if (globe) setTheme(state.theme);
 }
 // "Schlepping" only reads naturally in English and languages that share the root (German
@@ -254,7 +261,7 @@ function applyAccent() {
 const SCHLEP_LANGS = new Set(['en', 'de', 'nl', 'yi']);
 const taglineSource = (s) => (SCHLEP_LANGS.has(baseLang(getLang())) ? s : String(s).replace(/schle?p+ing/gi, (w) => (w[0] === 'S' ? 'Carrying' : 'carrying')));
 function renderTop() {
-  applyAccent();
+  applyScheme();
   const m = me(), a = [];
   a.push(`<button class="only-mobile" data-act="toggle-feed">${esc(t('Top'))}</button>`);
   if (m) a.push(`<button class="primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button class="primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button><button data-act="my-trunk">${esc(t('My trunk'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
@@ -389,9 +396,9 @@ function renderDrawer() {
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">${followBtn(s)}${mine ? `<button class="small" data-act="edit-profile">${esc(t('Edit profile'))}</button>` : ''}<button class="small" data-act="fly-home" data-id="${esc(s.id)}">${esc(t('Zoom to home'))}</button></div></div>`;
 
   h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
-  h += bags.length ? `<div class="trunk">${bags.map((b) => {
+  h += bags.length ? `<div class="trunk">${bags.map((b, bi) => {
     const m = M.get(b.model_id), twins = world.bags.filter((x) => x.model_id === b.model_id && x.schleper_id !== s.id).length;
-    return `<div class="bag" data-bag="${esc(b.id)}"><div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${mine && isPrivate(b) ? `<span class="lock" title="${esc(t('Private'))}">${LOCK}</span> ` : ''}${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
+    return `<div class="bag" data-bag="${esc(b.id)}">${bi < 6 ? `<span class="ring-dot" style="--rc:var(--ring-${bi + 1})" title="${esc(t('This bag’s ring around the home base'))}"></span>` : ''}<div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${mine && isPrivate(b) ? `<span class="lock" title="${esc(t('Private'))}">${LOCK}</span> ` : ''}${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
       <div class="mono bagstats">${(() => { const st = bagStats(b); return `${fmtKm(st.km)} km · ${st.pts} ${esc(t('pts'))}${st.repairs ? ' · ' + esc(plural(st.repairs, '{n} repair', '{n} repairs')) : ''}`; })()}</div>
       ${placesOf(b).length ? `<div class="places">${placesOf(b).map((p) => `<span class="pchip" title="${esc(p.label)}">${placeChip(p)}</span>`).join('')}</div>` : ''}
       ${b.notes ? `<div class="dim">${tx('bag', b.id, 'notes', b.notes, s.id)}</div>` : ''}
@@ -574,6 +581,13 @@ function cityPicker(host, initial, onChange = () => {}, opts = {}) {
 const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const langOptions = (sel) => LANGS.map((l) => `<option value="${l.code}" ${l.code === sel ? 'selected' : ''}>${esc(l.name)} · ${esc(l.english)}</option>`).join('');
 
+const SCHEME_INFO = {
+  tron: { name: 'Tron', blurb: 'Neon, retro', sw: ['#07090a', '#b26bff', '#1de9d0', '#ff3dd8', '#ffd23f'] },
+  flight: { name: 'Flight', blurb: 'Bright, modern', sw: ['#0b1020', '#ff6a3d', '#3d9bff', '#2ee59d', '#ffc93d'] },
+  canopy: { name: 'Canopy', blurb: 'Earth tones', sw: ['#12100c', '#d9814f', '#9cb36b', '#e0b050', '#7d9aa0'] },
+};
+const schemePicker = (cur) => `<div class="schemes" role="radiogroup" aria-label="${esc(t('Colour scheme'))}">${SCHEMES.map((k) => { const i = SCHEME_INFO[k];
+  return `<label class="scheme ${k === cur ? 'on' : ''}"><input type="radio" name="scheme" value="${k}" ${k === cur ? 'checked' : ''}><span class="sw">${i.sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span><b>${esc(i.name)}</b><span class="mono">${esc(t(i.blurb))}</span></label>`; }).join('')}</div>`;
 function openProfileForm() {
   const m = me() || {};
   // Home language follows the home base's country until the schleper picks one themselves.
@@ -584,14 +598,19 @@ function openProfileForm() {
     <label>${esc(t('Display name'))}<input name="display_name" maxlength="40" value="${esc(m.display_name || '')}"></label></div>
     <label>${esc(t('Home base'))}<div id="home-pick"></div></label>
     <label>${esc(t('Home language'))}<select name="lang">${langOptions(m.lang || getLang())}</select></label>
-    <label>${esc(t('Bio'))}<textarea name="bio" maxlength="200" placeholder="${esc(t('What do you carry, and why?'))}">${esc(m.bio || '')}</textarea></label>`,
+    <label>${esc(t('Bio'))}<textarea name="bio" maxlength="200" placeholder="${esc(t('What do you carry, and why?'))}">${esc(m.bio || '')}</textarea></label>
+    <label>${esc(t('Colour scheme'))}</label>${schemePicker(currentScheme())}`,
   async (f) => {
     const home = pick.value; if (!home) return t('Pick your home base from the list');
     const cc = home.cc || ccFromPlace(home.label);
-    await call('saveProfile', { handle: f.handle.value, display_name: f.display_name.value, bio: f.bio.value, home_city: home.label, home_lat: home.lat, home_lng: home.lng, home_cc: cc, lang: f.lang.value });
+    await call('saveProfile', { handle: f.handle.value, display_name: f.display_name.value, bio: f.bio.value, home_city: home.label, home_lat: home.lat, home_lng: home.lng, home_cc: cc, lang: f.lang.value, scheme: f.scheme.value });
+    state.schemePreview = null; applyScheme(f.scheme.value);
     state.signedIn = true; setLanguage(f.lang.value); select(world.me); toast(t('Home base set. Now add a bag to your trunk.'));
   });
   form.lang.addEventListener('change', () => { langTouched = true; });
+  // Preview a scheme as soon as it's picked; Cancel puts the old one back.
+  form.querySelectorAll('[name=scheme]').forEach((r) => r.addEventListener('change', () => { state.schemePreview = r.value; applyScheme(); }));
+  $('#modal').addEventListener('close', () => { state.schemePreview = null; applyScheme(); }, { once: true });
   const initial = m.home_city ? { label: m.home_city, lat: m.home_lat, lng: m.home_lng, cc: ccOf(m) } : null;
   const pick = cityPicker($('#home-pick', form), initial, (c) => { const cc = c.cc || ccFromPlace(c.label); if (!langTouched && cc) form.lang.value = defaultLangFor(cc); });
 }
@@ -1095,7 +1114,7 @@ function setTheme(th) {
   try { localStorage.setItem('schlep.theme', th); } catch (e) { /* ignore */ }
   globe.setTheme(); renderTop();
   if (mapApi) { const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
-    mapApi.setTheme(th, v('--neon'), { home: v('--c-schleper'), dest: v('--c-schlep'), pin: v('--c-pin'), bag: v('--c-bag') }); const l = layers(); mapApi.setData(l.points, l.arcs); }
+    mapApi.setTheme(th, v('--neon'), { home: v('--c-schleper'), dest: v('--c-schlep'), pin: v('--c-pin'), rings: [1, 2, 3, 4, 5, 6].map((i) => v('--ring-' + i)) }); const l = layers(); mapApi.setData(l.points, l.arcs); }
 }
 
 /* ---------------- boot ---------------- */

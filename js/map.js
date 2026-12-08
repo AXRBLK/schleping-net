@@ -70,6 +70,8 @@ export async function createMap(el, key, { onExit, onPick, exitZoom = 5 }) {
         const m = new google.maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, title: p.label || '', opacity: p.dim ? 0.3 : 1, zIndex: home ? 2 : 1,
           icon: { path: p.kind === 'pin' ? 'M -4 -4 H 4 V 4 H -4 Z' : google.maps.SymbolPath.CIRCLE, scale: p.kind === 'pin' ? 1.2 : (p.r || 4) + 2, fillColor: home ? colorOf('home') : '#07090a', fillOpacity: 1, strokeColor: colorOf(p.kind), strokeWeight: 2 } });
         if (p.kind !== 'dest' || p.pick) m.addListener('click', () => onPick(p));
+        if (home && p.rings) p.rings.forEach((ri, i) => overlays.push(new google.maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, clickable: false, opacity: p.dim ? 0.3 : 0.9, zIndex: 1,
+          icon: { path: google.maps.SymbolPath.CIRCLE, scale: (p.r || 4) + 6 + i * 3.5, fillOpacity: 0, strokeColor: (C.rings || [])[ri % 6] || neon, strokeWeight: 1.6 } })));
         overlays.push(m);
       }
     },

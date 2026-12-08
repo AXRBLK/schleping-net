@@ -14,7 +14,7 @@ const CONFIG_SHEET_ID = '11aVf89o-azMI-vKy37d0sjyR2nmYhztc7n6s2EA4NmQ'; // "Schl
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
 const COLS = {
-  Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at', 'lang', 'home_cc'],
+  Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at', 'lang', 'home_cc', 'scheme'],
   Brands: ['id', 'name', 'created_by', 'created_at'],
   Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at', 'image_url', 'image_thumb', 'image_page', 'image_credit'],
   Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places', 'private'],
@@ -134,7 +134,8 @@ function world_(meId, signedIn) {
 
 /* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
 const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  accent: 'ultraviolet', tagline: '', announcement: '' };
+  scheme: 'tron', tagline: '', announcement: '' };
+const SCHEMES = ['tron', 'flight', 'canopy'];
 // Points tab: every way to earn points. Scores are worked out in the browser from these
 // numbers and the facts in the database, so editing a value re-scores everyone.
 const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
@@ -241,7 +242,7 @@ function handle_(req) {
         if (schlepers.some(function (s) { return s.handle === handle && s.google_sub !== who.sub; })) return fail('That handle is taken');
         if (!str_(p.home_city, 80) || !geo_(p.home_lat, p.home_lng)) return fail('Pick a home base');
         const patch = { handle: handle, display_name: str_(p.display_name, 40) || handle, bio: str_(p.bio, 200), home_city: str_(p.home_city, 80), home_lat: Number(p.home_lat), home_lng: Number(p.home_lng),
-          lang: LANG_RE.test(p.lang || '') ? p.lang : ((me && me.lang) || 'en'), home_cc: /^[A-Z]{2}$/.test(p.home_cc || '') ? p.home_cc : '' };
+          lang: LANG_RE.test(p.lang || '') ? p.lang : ((me && me.lang) || 'en'), home_cc: /^[A-Z]{2}$/.test(p.home_cc || '') ? p.home_cc : '', scheme: SCHEMES.indexOf(p.scheme) >= 0 ? p.scheme : ((me && me.scheme) || '') };
         if (me) { Object.assign(me, patch); update_('Schlepers', me); }
         else { me = Object.assign({ id: uid_('s'), google_sub: who.sub, email: who.email, avatar_url: who.picture, created_at: now_() }, patch); append_('Schlepers', me); }
         break;

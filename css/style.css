@@ -314,28 +314,42 @@ input.caps::placeholder { font-weight: 300; letter-spacing: .14em; }
 .route.return .stop-row { grid-template-columns: 1fr 132px 42px 42px; column-gap: 14px; }
 .itinerary li.ret { color: var(--dim); }
 #stops { display: grid; row-gap: 12px; }
-/* accent colours (config sheet "accent", or ?accent= to preview) */
-[data-accent="turquoise"] { --neon: #1de9d0; --neon-ink: #03201d; }
-[data-accent="cyan"] { --neon: #00e1ff; --neon-ink: #021a20; }
-[data-accent="mint"] { --neon: #5cffc8; --neon-ink: #04201a; }
-[data-accent="ultraviolet"] { --neon: #b26bff; --neon-ink: #13042a; }
-[data-accent="magenta"] { --neon: #ff3dd8; --neon-ink: #2a0322; }
-[data-theme="paper"][data-accent="turquoise"] { --neon: #00a294; --neon-ink: #ffffff; }
-[data-theme="paper"][data-accent="cyan"] { --neon: #008fb3; --neon-ink: #ffffff; }
-[data-theme="paper"][data-accent="mint"] { --neon: #00a36c; --neon-ink: #ffffff; }
-[data-theme="paper"][data-accent="ultraviolet"] { --neon: #7a2bd6; --neon-ink: #ffffff; }
-[data-theme="paper"][data-accent="magenta"] { --neon: #c4009b; --neon-ink: #ffffff; }
-/* map colours per layer: schleps use the accent, the rest get partners that don't clash */
-:root { --c-schlep: var(--neon); --c-schleper: #1de9d0; --c-pin: #ffd23f; --c-bag: #ff4fd8; }
-[data-theme="paper"] { --c-schleper: #00a294; --c-pin: #c98a00; --c-bag: #c4009b; }
-[data-accent="turquoise"], [data-accent="cyan"] { --c-schleper: #b8ff3c; }
-[data-theme="paper"][data-accent="turquoise"], [data-theme="paper"][data-accent="cyan"] { --c-schleper: #4f9a00; }
-[data-accent="mint"] { --c-schleper: #4da3ff; }
-[data-theme="paper"][data-accent="mint"] { --c-schleper: #1f6fd6; }
-[data-accent="ultraviolet"] { --c-bag: #ff8a3d; }
-[data-theme="paper"][data-accent="ultraviolet"] { --c-bag: #d4570f; }
-[data-accent="magenta"] { --c-bag: #b8ff3c; }
-[data-theme="paper"][data-accent="magenta"] { --c-bag: #4f9a00; }
+/* ---------- colour schemes: tron (default), flight, canopy ----------
+   --neon = schleps and buttons, --c-schleper = home bases, --c-pin = pins,
+   --ring-1..6 = one ring per bag around a home base, --glow = how much lines glow (0-1). */
+:root, [data-scheme="tron"] {
+  --neon: #b26bff; --neon-ink: #13042a; --c-schleper: #1de9d0; --c-pin: #ffd23f; --glow: 1;
+  --ring-1: #ff3dd8; --ring-2: #b8ff3c; --ring-3: #ff8a3d; --ring-4: #00e1ff; --ring-5: #ffd23f; --ring-6: #ffffff;
+}
+[data-theme="paper"], [data-theme="paper"][data-scheme="tron"] {
+  --neon: #7a2bd6; --neon-ink: #ffffff; --c-schleper: #00a294; --c-pin: #c98a00; --glow: .6;
+  --ring-1: #c4009b; --ring-2: #4f9a00; --ring-3: #d4570f; --ring-4: #008fb3; --ring-5: #c98a00; --ring-6: #333333;
+}
+[data-scheme="flight"] {
+  --bg: #0b1020; --panel: rgba(13, 19, 38, .88); --ink: #eef2fb; --dim: #8e9ab8; --line: rgba(238, 242, 251, .14); --sphere: #0e1428; --checker: #121a33;
+  --wire: rgba(238, 242, 251, .18); --wire-fine: rgba(238, 242, 251, .07); --land: rgba(238, 242, 251, .5); --rim: rgba(238, 242, 251, .65);
+  --neon: #ff6a3d; --neon-ink: #2a0d03; --c-schleper: #3d9bff; --c-pin: #ffc93d; --glow: .45;
+  --ring-1: #ff4f8b; --ring-2: #2ee59d; --ring-3: #ffc93d; --ring-4: #a78bfa; --ring-5: #3d9bff; --ring-6: #eef2fb;
+}
+[data-theme="paper"][data-scheme="flight"] {
+  --bg: #fbfbfd; --panel: rgba(251, 251, 253, .94); --ink: #0e1220; --dim: #5a6178; --line: rgba(14, 18, 32, .14); --sphere: #ffffff; --checker: #eef0f6;
+  --wire: rgba(14, 18, 32, .35); --wire-fine: rgba(14, 18, 32, .1); --land: rgba(14, 18, 32, .75); --rim: #0e1220;
+  --neon: #e8501f; --neon-ink: #ffffff; --c-schleper: #1f6fd6; --c-pin: #c48a00; --glow: .25;
+  --ring-1: #d6336c; --ring-2: #0f9d6c; --ring-3: #c48a00; --ring-4: #7c5cdb; --ring-5: #1f6fd6; --ring-6: #0e1220;
+}
+[data-scheme="canopy"] {
+  --bg: #12100c; --panel: rgba(24, 21, 16, .9); --ink: #ece4d6; --dim: #a99c86; --line: rgba(236, 228, 214, .14); --sphere: #17140f; --checker: #1c1913;
+  --wire: rgba(236, 228, 214, .17); --wire-fine: rgba(236, 228, 214, .07); --land: rgba(236, 228, 214, .45); --rim: rgba(236, 228, 214, .6);
+  --neon: #d9814f; --neon-ink: #1e0d04; --c-schleper: #9cb36b; --c-pin: #e0b050; --glow: 0;
+  --ring-1: #e0b050; --ring-2: #7d9aa0; --ring-3: #b98c6e; --ring-4: #d9814f; --ring-5: #9cb36b; --ring-6: #ece4d6;
+}
+[data-theme="paper"][data-scheme="canopy"] {
+  --bg: #f2ece0; --panel: rgba(242, 236, 224, .94); --ink: #2b2418; --dim: #6f6452; --line: rgba(43, 36, 24, .16); --sphere: #faf6ee; --checker: #e7dfcf;
+  --wire: rgba(43, 36, 24, .35); --wire-fine: rgba(43, 36, 24, .1); --land: rgba(43, 36, 24, .7); --rim: #2b2418;
+  --neon: #b5562c; --neon-ink: #ffffff; --c-schleper: #5f7a2e; --c-pin: #a67c1a; --glow: 0;
+  --ring-1: #a67c1a; --ring-2: #4f7178; --ring-3: #7d5a44; --ring-4: #b5562c; --ring-5: #5f7a2e; --ring-6: #2b2418;
+}
+:root { --c-schlep: var(--neon); }
 #legend { display: flex; gap: 12px; font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
 #legend span { display: inline-flex; align-items: center; gap: 5px; }
 #legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -354,3 +368,13 @@ input.caps::placeholder { font-weight: 300; letter-spacing: .14em; }
 .vis-toggle.is-priv { color: var(--neon); border-color: var(--neon); }
 .lock { color: var(--neon); }
 .how tr.gap td { color: var(--neon); border-bottom: 0; padding-top: 6px; }
+.schemes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: -4px; }
+.scheme { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--line); cursor: pointer; text-transform: none; letter-spacing: 0; font: 14px var(--sans); color: var(--ink); }
+.scheme input { position: absolute; opacity: 0; pointer-events: none; }
+.scheme:has(input:checked), .scheme.on:not(:has(input)) { border-color: var(--neon); box-shadow: inset 0 0 0 1px var(--neon); }
+.scheme:has(input:focus-visible) { outline: 2px solid var(--neon); outline-offset: 2px; }
+.scheme .sw { display: flex; height: 14px; }
+.scheme .sw i { flex: 1; }
+.scheme .mono { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.bag { position: relative; }
+.ring-dot { position: absolute; top: 8px; right: 8px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rc); z-index: 1; }

@@ -34,7 +34,7 @@ export function createGlobe(canvas, opts = {}) {
   const colorOf = (p) => (p.kind === 'home' ? theme.home : p.kind === 'pin' ? theme.pin : p.kind === 'bag' ? theme.bag : theme.route);
   function readTheme() {
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
-    theme = { wire: v('--wire'), wireFine: v('--wire-fine'), land: v('--land'), sphere: v('--sphere'), rim: v('--rim'), neon: v('--neon'), home: v('--c-schleper') || v('--neon'), route: v('--c-schlep') || v('--neon'), pin: v('--c-pin') || v('--neon'), bag: v('--c-bag') || v('--neon'), ink: v('--ink'), dim: v('--dim'), bg: v('--bg'), font: v('--mono') };
+    theme = { wire: v('--wire'), wireFine: v('--wire-fine'), land: v('--land'), sphere: v('--sphere'), rim: v('--rim'), neon: v('--neon'), home: v('--c-schleper') || v('--neon'), route: v('--c-schlep') || v('--neon'), pin: v('--c-pin') || v('--neon'), bag: v('--neon'), rings: [1, 2, 3, 4, 5, 6].map((i) => v('--ring-' + i)), glow: Number.isFinite(parseFloat(v('--glow'))) ? parseFloat(v('--glow')) : 1, ink: v('--ink'), dim: v('--dim'), bg: v('--bg'), font: v('--mono') };
     dirty = true;
   }
   function resize() {
@@ -72,7 +72,7 @@ export function createGlobe(canvas, opts = {}) {
       const coords = []; for (let i = 0; i <= upto; i++) coords.push(interp(i / n));
       ctx.beginPath(); path({ type: 'LineString', coordinates: coords });
       if (a.strong) {
-        ctx.save(); ctx.strokeStyle = theme.route; ctx.shadowColor = theme.route; ctx.shadowBlur = a.hot ? 18 : 10; ctx.lineWidth = a.hot ? 2.6 : 1.7; ctx.stroke(); ctx.restore();
+        ctx.save(); ctx.strokeStyle = theme.route; ctx.shadowColor = theme.route; ctx.shadowBlur = (a.hot ? 18 : 10) * theme.glow; ctx.lineWidth = a.hot ? 2.6 : 1.7; ctx.stroke(); ctx.restore();
       } else { ctx.save(); ctx.globalAlpha = 0.28; ctx.strokeStyle = theme.route; ctx.lineWidth = 0.8; ctx.stroke(); ctx.restore(); }
     }
     if (t < 1 && arcs.some((a) => a.strong)) dirty = true;
@@ -84,14 +84,17 @@ export function createGlobe(canvas, opts = {}) {
       const r = p.r || 4, hot = p.id === hoverId || p.selected, col = colorOf(p);
       ctx.save(); ctx.globalAlpha = p.dim ? 0.22 : 1;
       if (p.kind === 'home') {
-        ctx.beginPath(); ctx.arc(xy[0], xy[1], r + (hot ? 5 : 3), 0, 7); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha *= hot ? 0.9 : 0.45; ctx.stroke();
+        if (p.rings && p.rings.length) {
+          // one concentric ring per bag in the trunk(s) at this home base
+          p.rings.forEach((ri, i) => { ctx.beginPath(); ctx.arc(xy[0], xy[1], r + 3.2 + i * 2.7 + (hot ? 1.5 : 0), 0, 7); ctx.strokeStyle = theme.rings[ri % 6] || col; ctx.lineWidth = 1.4; ctx.globalAlpha = (p.dim ? 0.22 : 1) * (hot ? 1 : 0.85); ctx.stroke(); });
+        } else { ctx.beginPath(); ctx.arc(xy[0], xy[1], r + (hot ? 5 : 3), 0, 7); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.globalAlpha *= hot ? 0.9 : 0.45; ctx.stroke(); }
         ctx.globalAlpha = p.dim ? 0.22 : 1;
-        ctx.beginPath(); ctx.arc(xy[0], xy[1], r, 0, 7); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = hot ? 16 : 8; ctx.fill();
+        ctx.beginPath(); ctx.arc(xy[0], xy[1], r, 0, 7); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = (hot ? 16 : 8) * theme.glow; ctx.fill();
       } else if (p.kind === 'pin' && p.verified) {
         // verified on the spot: a solid glowing star
         ctx.beginPath();
         for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? 3.2 : 7.5; ctx.lineTo(xy[0] + rr * Math.cos(a), xy[1] + rr * Math.sin(a)); }
-        ctx.closePath(); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.fill();
+        ctx.closePath(); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12 * theme.glow; ctx.fill();
       } else if (p.kind === 'pin') {
         ctx.beginPath(); ctx.rect(xy[0] - 3.5, xy[1] - 3.5, 7, 7); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
       } else {
@@ -100,7 +103,7 @@ export function createGlobe(canvas, opts = {}) {
       ctx.restore();
       if (p.label && (hot || p.showLabel || (zoomRatio > 2.2 && !p.dim))) {
         ctx.font = `${hot ? 600 : 500} 11px ${theme.font}`;
-        const tw = ctx.measureText(p.label).width, lx = xy[0] + r + 8, ly = xy[1] + 4;
+        const tw = ctx.measureText(p.label).width, lx = xy[0] + r + 8 + (p.rings ? p.rings.length * 2.7 : 0), ly = xy[1] + 4;
         ctx.fillStyle = theme.bg; ctx.globalAlpha = 0.78; ctx.fillRect(lx - 4, ly - 12, tw + 8, 17); ctx.globalAlpha = 1;
         ctx.fillStyle = hot ? colorOf(p) : theme.ink; ctx.fillText(p.label, lx, ly);
       }
