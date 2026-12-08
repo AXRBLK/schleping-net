@@ -11,14 +11,16 @@
 const SIZE = 216, LEVELS = [12, 24, 48, 96, 0]; // 0 = full resolution
 
 export function startScanLoop(host, file, onPercent = () => {}) {
-  const css = getComputedStyle(document.documentElement);
-  const neon = css.getPropertyValue('--neon').trim() || '#39ff14';
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = SIZE;
-  cv.className = 'scan-loop';
-  cv.setAttribute('aria-hidden', 'true');
-  host.prepend(cv);
+  // The sweeping line is a CSS animation, so it keeps moving even while the cleanup model
+  // has the page busy (CSS transform animations run off the main thread). The photo
+  // underneath sharpens with real progress whenever the page gets a moment.
+  const wrap = document.createElement('div');
+  wrap.className = 'scan-wrap';
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.innerHTML = `<canvas class="scan-loop" width="${SIZE}" height="${SIZE}"></canvas>${reduce ? '' : '<div class="scan-bar"></div>'}`;
+  host.prepend(wrap);
+  const cv = wrap.querySelector('canvas');
   const ctx = cv.getContext('2d');
   let raf = 0, stopped = false, layers = null, shown = 0, real = 0, done = false, last = performance.now(), lastPct = -1;
   let resolveDone; const finished = new Promise((r) => { resolveDone = r; });
@@ -50,8 +52,7 @@ export function startScanLoop(host, file, onPercent = () => {}) {
       ctx.drawImage(layers[pass], 0, 0); // not yet swept: this pass's starting sharpness
       const [top, h] = down ? [0, y] : [y, SIZE - y]; // swept: one level sharper
       if (h > 0) ctx.drawImage(layers[pass + 1], 0, top, SIZE, h, 0, top, SIZE, h);
-      if (shown < 1) { ctx.fillStyle = neon; ctx.shadowColor = neon; ctx.shadowBlur = 10; ctx.fillRect(0, Math.min(SIZE - 3, Math.max(0, y - 1)), SIZE, 3); ctx.shadowBlur = 0; }
-      else ctx.drawImage(layers[4], 0, 0);
+      if (shown >= 1) { ctx.drawImage(layers[4], 0, 0); wrap.classList.add('done'); }
     }
     if (done && shown >= 1) { resolveDone(); return; }
     raf = requestAnimationFrame(frame);
@@ -59,7 +60,7 @@ export function startScanLoop(host, file, onPercent = () => {}) {
 
   const url = URL.createObjectURL(file), img = new Image();
   img.onload = () => { URL.revokeObjectURL(url); if (!stopped) { layers = LEVELS.map((n) => render(img, n)); if (reduce) ctx.drawImage(layers[0], 0, 0); } };
-  img.onerror = () => { URL.revokeObjectURL(url); cv.remove(); };
+  img.onerror = () => { URL.revokeObjectURL(url); wrap.remove(); };
   img.src = url;
   raf = requestAnimationFrame(frame);
 
@@ -68,5 +69,5 @@ export function startScanLoop(host, file, onPercent = () => {}) {
     async finish() { done = true; if (reduce) { shown = 1; report(); resolveDone(); } await finished; stop(); },
     stop,
   };
-  function stop() { stopped = true; cancelAnimationFrame(raf); cv.remove(); }
+  function stop() { stopped = true; cancelAnimationFrame(raf); wrap.remove(); }
 }
