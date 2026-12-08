@@ -3,7 +3,7 @@
 // t('English text')  App text. Missing translations are collected, fetched in one batch,
 //                    cached in the browser, then onTranslated() fires so the UI re-renders.
 // contentFor(...)    Other schlepers' posts. Same batching; the server looks the text up by id.
-import { translateUi, translateContent, DEMO, CAN_GO_LIVE } from './api.js';
+import { translateUi, translateContent, LOCAL, CAN_GO_LIVE } from './api.js';
 import { htmlLang } from './data/locales.js';
 
 let lang = 'en', table = {}, tried = new Set(), pending = new Set(), timer = null, listener = () => {};
@@ -75,7 +75,7 @@ async function cFlush() {
     const chunk = entries.slice(i, i + 40);
     let res = null;
     try {
-      if (DEMO) {
+      if (LOCAL) {
         // Demo posts live only in this browser, so send their text rather than an id.
         const texts = chunk.map(([k]) => k.slice(k.indexOf('|', k.indexOf('|') + 1) + 1).replace(/\s*\n\s*/g, ' ').slice(0, 300));
         const tr = await translateUi(l, texts);

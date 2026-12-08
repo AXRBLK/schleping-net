@@ -58,7 +58,10 @@ export async function prepareBagPhoto(file, { cutout = true, onStatus = () => {}
         files.set(key, cur / total);
         onProgress(0.5 * ([...files.values()].reduce((a, b) => a + b, 0) / files.size));
       };
-      const out = await Promise.race([removeBackground(src, { progress }), new Promise((_, rej) => setTimeout(() => rej(new Error('Background cleanup timed out')), 60000))]);
+      // Run the model in a web worker so the page (and the form) keeps scrolling while it works.
+      // If the browser can't start the worker, fall back to running it on the page.
+      const run = async () => { try { return await removeBackground(src, { progress, proxyToWorker: true }); } catch (e) { return removeBackground(src, { progress }); } };
+      const out = await Promise.race([run(), new Promise((_, rej) => setTimeout(() => rej(new Error('Background cleanup timed out')), 60000))]);
       const cutCanvas = trim(toCanvas(await loadBitmap(out), 720));
       return { dataUrl: encode(cutCanvas, true), cut: true };
     } catch (e) {

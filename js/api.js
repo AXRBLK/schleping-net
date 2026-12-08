@@ -1,6 +1,8 @@
 // Data layer. One interface, two backends:
 //   remote: Google Apps Script web app in front of the "Schleping.Net Database" sheet
-//   demo:   in-browser sample world (used whenever config.API_URL is empty)
+//   local:  in-browser sample world, used only when there's no backend URL or it can't be reached
+// Two modes on top of the remote backend, flipped with the Live/Demo switch:
+//   Live: real schlepers only.   Demo (default): real schlepers plus the sample world.
 // Both answer call(action, payload) with a full "world" snapshot, which keeps the
 // client simple at MVP scale. Mirror any rule change here in backend/Code.gs.
 import { demoWorld } from './data/seed.js';
@@ -8,17 +10,19 @@ import { slug } from './data/catalog.js';
 
 const CFG = window.SCHLEP_CONFIG || {};
 // Demo mode: no backend configured, or switched on with ?demo=1 / the Live-Demo switch.
-const DEMO_KEY = 'schleping.demo.on';
+export const DEMO_SWITCH_KEY = 'schleping.demo.on';
+const DEMO_KEY = DEMO_SWITCH_KEY;
 function demoWanted() {
   const q = new URLSearchParams(location.search).get('demo');
   if (q === '1' || q === '0') { try { localStorage.setItem(DEMO_KEY, q); } catch (e) { /* ignore */ } return q === '1'; }
-  try { return localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { return false; }
+  try { return localStorage.getItem(DEMO_KEY) !== '0'; } catch (e) { return true; } // Demo unless switched to Live
 }
 export const CAN_GO_LIVE = !!CFG.API_URL;
 export let DEMO = !CAN_GO_LIVE || demoWanted();
-// Used when the live backend can't be reached: show the built-in sample world for this visit.
+// LOCAL: running on the in-browser sample world (no backend URL, or it couldn't be reached this visit).
+export let LOCAL = !CAN_GO_LIVE;
 export let DEMO_FALLBACK = false;
-export function fallbackToDemo() { DEMO = true; DEMO_FALLBACK = true; }
+export function fallbackToDemo() { DEMO = true; LOCAL = true; DEMO_FALLBACK = true; }
 export function setDemoMode(on) {
   try { localStorage.setItem(DEMO_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ }
   const u = new URL(location.href); u.searchParams.delete('demo');
@@ -49,7 +53,7 @@ function adopt(w) {
 }
 
 export async function call(action, payload = {}) {
-  const res = DEMO ? demoCall(action, payload) : await remoteCall(action, payload);
+  const res = LOCAL ? demoCall(action, payload) : await remoteCall(action, payload);
   if (!res.ok) throw new Error(res.error || 'Something went wrong');
   return adopt(res.world);
 }
@@ -64,7 +68,7 @@ export async function translateUi(lang, strings) {
   return r.translations || {};
 }
 export async function translateContent(lang, items) {
-  if (DEMO) return null;
+  if (LOCAL) return null;
   const r = await remoteCall('translateContent', { lang, items });
   if (!r.ok) throw new Error(r.error);
   return r.results || [];
@@ -72,7 +76,7 @@ export async function translateContent(lang, items) {
 
 // Product photo options for a brand + model (live backend only; null in demo mode).
 export async function findBagPhotos(brand, model) {
-  if (DEMO) return null;
+  if (LOCAL) return null;
   const r = await remoteCall('findBagPhotos', { brand, model });
   if (!r.ok) throw new Error(r.error);
   return r.photos || [];
@@ -80,7 +84,7 @@ export async function findBagPhotos(brand, model) {
 
 async function remoteCall(action, payload) {
   // text/plain keeps this a "simple" CORS request, which Apps Script web apps require.
-  const r = await fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, payload, idToken }), redirect: 'follow' });
+  const r = await fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, payload, idToken, samples: DEMO }), redirect: 'follow' });
   if (!r.ok) throw new Error('Backend returned HTTP ' + r.status);
   return r.json();
 }

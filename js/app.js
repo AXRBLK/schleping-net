@@ -1,5 +1,5 @@
 /* global d3, google */
-import { world, call, findBagPhotos, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, DEFAULT_POINTS, fallbackToDemo, setToken, hasToken, demoSignIn, demoSignOut, resetDemo, isPrivate, OUTPOST_KINDS, PIN_CATEGORIES } from './api.js';
+import { world, call, findBagPhotos, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, DEFAULT_POINTS, fallbackToDemo, setToken, hasToken, demoSignIn, demoSignOut, resetDemo, isPrivate, OUTPOST_KINDS, PIN_CATEGORIES, DEMO_SWITCH_KEY, LOCAL, DEMO_FALLBACK } from './api.js';
 import { createGlobe, zoomForScale } from './globe.js';
 import { createMap } from './map.js';
 import { prepareBagPhoto } from './cutout.js';
@@ -313,6 +313,14 @@ function applyScheme(force) {
   if (document.documentElement.dataset.scheme === want) return;
   document.documentElement.dataset.scheme = want;
   if (globe) setTheme(state.theme);
+  setFavicon();
+}
+// The tab icon follows the scheme: the bag in the logo colour on the scheme's background.
+function setFavicon() {
+  const cs = getComputedStyle(document.documentElement), c = cs.getPropertyValue('--c-logo').trim() || '#b26bff';
+  const bg = { tron: '#07090a', flight: '#0b1020', canopy: '#12100c' }[document.documentElement.dataset.scheme] || '#07090a';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${bg}"/><g fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12.5 10.5c0-5 7-5 7 0"/><path d="M7 10.5h18v15a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 7 25.5z"/><rect x="8.6" y="13" width="6.4" height="12.6" rx="1"/><rect x="17" y="13" width="6.4" height="5.6" rx="1"/><rect x="17" y="20" width="6.4" height="5.6" rx="1"/></g></svg>`;
+  const link = document.querySelector('link[rel="icon"]'); if (link) link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 // "Schlepping" only reads naturally in English and languages that share the root (German
 // schleppen, Dutch slepen, Yiddish). Everywhere else we translate "carrying" instead, so the
@@ -325,7 +333,7 @@ function renderTop() {
   a.push(`<button class="only-mobile" data-act="toggle-feed">${esc(t('Top'))}</button>`);
   if (m) a.push(`<button class="primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button class="primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button><button data-act="my-trunk">${esc(t('My trunk'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else if (state.signedIn) a.push(`<button class="primary" data-act="edit-profile">${esc(t('Set your home base'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
-  else a.push(`<button class="primary" data-act="sign-in">${esc(DEMO ? t('Try it as a schleper') : t('Sign in'))}</button>`);
+  else a.push(`<button class="primary" data-act="sign-in">${esc(LOCAL ? t('Try it as a schleper') : t('Sign in'))}</button>`);
   a.push(`<button data-act="theme" title="${esc(t('Switch between light and dark mode'))}">${state.theme === 'night' ? '☀ ' + esc(t('Light')) : '☾ ' + esc(t('Dark'))}</button>`);
   if (cfg().translation) a.push(langButton());
   $('#actions').innerHTML = a.join('');
@@ -334,17 +342,21 @@ function renderTop() {
   $('[data-act="zoom-in"]').setAttribute('aria-label', t('Zoom in'));
   $('[data-act="zoom-out"]').setAttribute('aria-label', t('Zoom out'));
   $('.wordmark').title = t('Back to the whole world');
-  $('#filter-chip').innerHTML = state.filter ? `<button class="chip active" data-act="clear-filter" title="${esc(t('Clear filter'))}">${esc(filterLabel(state.filter))} ✕</button>` : '';
+  $('#filter-chip').innerHTML = state.filter ? `<button class="chip active filter-on" data-act="clear-filter" aria-label="${esc(t('Clear filter'))}: ${esc(filterLabel(state.filter))}"><span class="lbl">${esc(filterLabel(state.filter))} ✕</span><span class="clr">${esc(t('Clear filter'))} ✕</span></button>` : '';
   const banner = $('#demo-banner');
   banner.hidden = !DEMO;
-  if (DEMO) banner.innerHTML = `${esc(t('Demo: sample schlepers are fictional; changes stay in this browser.'))}<button data-act="reset-demo">${esc(t('Reset'))}</button>`;
+  if (LOCAL) banner.innerHTML = `${esc(t('Offline demo: sample schlepers only; changes stay in this browser.'))}<button data-act="reset-demo">${esc(t('Reset'))}</button>`;
+  else if (DEMO) banner.innerHTML = `${esc(t('Demo: fictional sample schlepers are mixed in with real ones. Switch to Live to see real activity only.'))}`;
   // Demo / live switch (only offered when a live backend is configured).
   $('#tagline').textContent = cfg().tagline ? t(taglineSource(cfg().tagline)) : '';
   const ann = $('#announce');
   ann.hidden = !cfg().announcement;
   if (cfg().announcement) ann.textContent = t(cfg().announcement);
   const sw = $('#mode-switch');
-  sw.hidden = !CAN_GO_LIVE || !(cfg().show_demo_switch || DEMO);
+  // Shown when the config sheet allows it, in demo mode, and always once this browser has used it,
+  // so flipping to Live never strands you without a way back.
+  let used = false; try { used = localStorage.getItem(DEMO_SWITCH_KEY) !== null; } catch (e) { /* ignore */ }
+  sw.hidden = !CAN_GO_LIVE || LOCAL && !DEMO_FALLBACK || !(cfg().show_demo_switch || DEMO || used);
   sw.innerHTML = `<button class="${DEMO ? '' : 'on'}" data-act="mode" data-demo="0" aria-pressed="${!DEMO}">${esc(t('Live'))}</button><button class="${DEMO ? 'on' : ''}" data-act="mode" data-demo="1" aria-pressed="${DEMO}">${esc(t('Demo'))}</button>`;
 }
 
@@ -503,7 +515,7 @@ function renderDrawer() {
       ${placesOf(b).length ? `<div class="places">${placesOf(b).map((p) => `<span class="pchip" title="${esc(p.label)}">${placeChip(p)}</span>`).join('')}</div>` : ''}
       ${b.notes ? `<div class="dim">${tx('bag', b.id, 'notes', b.notes, s.id)}</div>` : ''}
       <div class="foot">${voteHtml('bag', b.id)}${twins ? `<button class="chip" data-act="filter" data-t="model" data-v="${esc(b.model_id)}">${esc(plural(twins, '{n} bag twin', '{n} bag twins'))}</button>` : ''}</div>
-      ${mine ? `<div class="foot">${privToggle('bag', b)}<button class="small" data-act="edit-bag" data-id="${esc(b.id)}">+ ${esc(t('places'))}</button>${cfg().repairs ? `<button class="small" data-act="add-repair" data-id="${esc(b.id)}">+ ${esc(t('repair'))}</button>` : ''}${!b.image_url && m && !m.image_url && !m.sample && cfg().product_photos && !DEMO ? `<button class="small" data-act="find-photo" data-id="${esc(b.id)}">+ ${esc(t('photo'))}</button>` : ''}<button class="small" data-act="tag-model" data-id="${esc(b.model_id)}">+ ${esc(t('tag'))}</button><button class="small" data-act="delete-bag" data-id="${esc(b.id)}" aria-label="${esc(t('Remove'))}">✕</button></div>` : ''}</div>`;
+      ${mine ? `<div class="foot">${privToggle('bag', b)}<button class="small" data-act="edit-bag" data-id="${esc(b.id)}">+ ${esc(t('places'))}</button>${cfg().repairs ? `<button class="small" data-act="add-repair" data-id="${esc(b.id)}">+ ${esc(t('repair'))}</button>` : ''}${!b.image_url && m && !m.image_url && !m.sample && cfg().product_photos && !LOCAL ? `<button class="small" data-act="find-photo" data-id="${esc(b.id)}">+ ${esc(t('photo'))}</button>` : ''}<button class="small" data-act="tag-model" data-id="${esc(b.model_id)}">+ ${esc(t('tag'))}</button><button class="small" data-act="delete-bag" data-id="${esc(b.id)}" aria-label="${esc(t('Remove'))}">✕</button></div>` : ''}</div>`;
   }).join('')}</div>` : `<div class="dim">${esc(mine ? t('Your trunk is empty. Add the bag you travel with most.') : t('Nothing in this trunk yet.'))}</div>`;
   h += `</div>`;
 
@@ -604,7 +616,7 @@ async function chooseLanguage(code) {
 
 /* ---------------- auth ---------------- */
 async function signIn() {
-  if (DEMO) { demoSignIn(); await act('world'); if (!me()) openProfileForm(); return; }
+  if (LOCAL) { demoSignIn(); await act('world'); if (!me()) openProfileForm(); return; }
   if (!CFG.GOOGLE_CLIENT_ID) return toast(t('Sign-in is not configured yet.'));
   if (!window.google || !google.accounts) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = res; s.onerror = () => rej(new Error(t('Could not load Google Sign-In'))); document.head.appendChild(s); }).catch((e) => toast(e.message));
   if (!window.google || !google.accounts) return;
@@ -618,7 +630,7 @@ async function signIn() {
   dlg.showModal();
 }
 async function signOut() {
-  if (DEMO) demoSignOut(); else { setToken(null); try { sessionStorage.removeItem('schlep.t'); } catch (e) { /* ignore */ } if (window.google && google.accounts) google.accounts.id.disableAutoSelect(); }
+  if (LOCAL) demoSignOut(); else { setToken(null); try { sessionStorage.removeItem('schlep.t'); } catch (e) { /* ignore */ } if (window.google && google.accounts) google.accounts.id.disableAutoSelect(); }
   state.signedIn = false; await act('world', {}, t('Signed out'));
 }
 
@@ -883,7 +895,7 @@ function openBagForm() {
   let searchTimer = null;
   const maybeSearch = () => {
     clearTimeout(searchTimer);
-    if (photo || DEMO || !cfg().product_photos) return;
+    if (photo || LOCAL || !cfg().product_photos) return;
     const bn = form.brand.value.trim(), mn = form.model.value.trim();
     if (!bn || !mn) return;
     if (matched && safeImg(matched.image_url)) { chooser.reset(); const box = $('#photo-chooser', form); box.hidden = false; box.innerHTML = `<div class="catalog-has"><img src="${esc(matched.image_url)}" data-thumb="${esc(safeImg(matched.image_thumb))}" onerror="__schlepImgFail(this)" alt="" referrerpolicy="no-referrer"><span class="note">${esc(t('The catalog already has a photo of this model. It shows unless you add your own.'))}</span></div>`; return; }
@@ -1257,6 +1269,11 @@ document.addEventListener('click', async (e) => {
   }
 });
 $('#modal').addEventListener('cancel', (e) => { if ($('#modal').dataset.saving) e.preventDefault(); });
+// Date boxes act as date pickers: a click anywhere opens the calendar instead of editing the digits.
+document.addEventListener('click', (e) => {
+  const inp = e.target.closest && e.target.closest('input[type="date"]');
+  if (inp && !inp.disabled && typeof inp.showPicker === 'function') { try { inp.showPicker(); } catch (err) { /* not allowed here: the field still works */ } }
+});
 $('#q').addEventListener('input', (e) => runSearch(e.target.value));
 $('#q').addEventListener('focus', (e) => runSearch(e.target.value));
 document.addEventListener('keydown', (e) => {
@@ -1309,7 +1326,7 @@ async function boot() {
     onZoom: (z, c) => { if (mapApi && !state.flat && z >= ENTER_FLAT) enterFlat(c, z); },
   });
   index(); renderTop();
-  if (!DEMO) { try { const tok = sessionStorage.getItem('schlep.t'); if (tok) setToken(tok); } catch (e) { /* ignore */ } }
+  if (!LOCAL) { try { const tok = sessionStorage.getItem('schlep.t'); if (tok) setToken(tok); } catch (e) { /* ignore */ } }
   try { await call('world'); }
   catch (e) {
     let ok = false;

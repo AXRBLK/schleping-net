@@ -30,9 +30,12 @@ const COLS = {
 const PRIVATE = { Schlepers: ['google_sub', 'email'], Bags: ['image_file_id'], Moments: ['image_file_id'], Repairs: ['image_file_id'] };
 
 function doGet() { return json_(handle_({ action: 'world' })); }
+let WITH_SAMPLES_ = true;
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request' }); }
+  // Live shows real schlepers only; Demo (the default) mixes in the sample world from the config sheet.
+  WITH_SAMPLES_ = req.samples !== false;
   try { return json_(handle_(req)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -134,7 +137,7 @@ function world_(meId, signedIn) {
   w.me = meId || null; w.signedIn = !!signedIn;
   const cfg = config_();
   w.config = cfg.public;
-  if (cfg.settings.demo_mode) mergeDemo_(w);
+  if (cfg.settings.demo_mode && WITH_SAMPLES_) mergeDemo_(w);
   return w;
 }
 
@@ -581,7 +584,7 @@ function translateContent_(lang, items) {
     if (!tables[name]) {
       tables[name] = {};
       // Sample rows from the config sheet's Demo tabs translate too; real rows win on id clashes.
-      if (DEMO_TAB[name] && config_().settings.demo_mode) (config_().demo[DEMO_TAB[name]] || []).forEach(function (r) { if (r.id) tables[name][r.id] = r; });
+      if (DEMO_TAB[name] && config_().settings.demo_mode && WITH_SAMPLES_) (config_().demo[DEMO_TAB[name]] || []).forEach(function (r) { if (r.id) tables[name][r.id] = r; });
       rows_(name).forEach(function (r) { tables[name][r.id] = r; });
     }
     return tables[name];

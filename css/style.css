@@ -429,3 +429,19 @@ input.caps::placeholder { font-weight: 300; letter-spacing: .14em; }
 .op-help { font-size: 13px; line-height: 1.5; color: var(--dim); margin: 0; padding: 4px 12px 10px; }
 .section .op-help { padding: 0 0 8px; }
 .scope .qmark { vertical-align: 0; margin-left: 4px; }
+/* logo colour: the accent, except Canopy, where it takes the lime green */
+:root { --c-logo: var(--neon); }
+[data-scheme="canopy"] { --c-logo: #c2cf4a; } [data-theme="paper"][data-scheme="canopy"] { --c-logo: #6e8a14; }
+.wordmark .mark, .wordmark span { color: var(--c-logo) !important; }
+/* applied filter: hover swaps the label for "Clear filter" in white */
+.chip.filter-on { display: inline-grid; }
+.chip.filter-on > span { grid-area: 1 / 1; text-align: center; }
+.chip.filter-on .clr { visibility: hidden; }
+.chip.filter-on:hover, .chip.filter-on:focus-visible { color: #fff !important; background: var(--neon); filter: brightness(.85); }
+.chip.filter-on:hover .lbl, .chip.filter-on:focus-visible .lbl { visibility: hidden; }
+.chip.filter-on:hover .clr, .chip.filter-on:focus-visible .clr { visibility: visible; }
+/* date pickers: whole box is the button; calendar icon matches the theme */
+input[type="date"] { cursor: pointer; color-scheme: dark; caret-color: transparent; }
+[data-theme="paper"] input[type="date"] { color-scheme: light; }
+input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .9; }
+input[type="date"]::-webkit-datetime-edit-month-field:focus, input[type="date"]::-webkit-datetime-edit-day-field:focus, input[type="date"]::-webkit-datetime-edit-year-field:focus { background: transparent; color: inherit; }
