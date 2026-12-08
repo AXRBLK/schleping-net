@@ -50,7 +50,8 @@ export async function prepareBagPhoto(file, { cutout = true, onStatus = () => {}
       libPromise = libPromise || import(/* @vite-ignore */ LIB);
       const lib = await libPromise, removeBackground = lib.removeBackground || lib.default;
       const src = await new Promise((res) => small.toBlob(res, 'image/png'));
-      const out = await removeBackground(src);
+      // If the cutout stalls (slow or blocked model download), keep the original photo after 60 s.
+      const out = await Promise.race([removeBackground(src), new Promise((_, rej) => setTimeout(() => rej(new Error('Background cleanup timed out')), 60000))]);
       const cutCanvas = trim(toCanvas(await loadBitmap(out), 720));
       return { dataUrl: encode(cutCanvas, true), cut: true };
     } catch (e) {
