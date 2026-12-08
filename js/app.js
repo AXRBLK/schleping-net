@@ -4,8 +4,9 @@ import { createGlobe, zoomForScale } from './globe.js';
 import { createMap } from './map.js';
 import { prepareBagPhoto } from './cutout.js';
 import { searchCities } from './data/cities.js';
+import { slug } from './data/catalog.js';
 import { CATEGORIES } from './data/catalog.js';
-import { LANGS, langInfo, flagFor, flagImg, fromBrowser, browserRegion, ccFromPlace, defaultLangFor } from './data/locales.js';
+import { LANGS, langInfo, flagFor, flagImg, fromBrowser, browserRegion, ccFromPlace, ccFromCountry, defaultLangFor, COUNTRIES } from './data/locales.js';
 import { t, plural, getLang, setUiLang, onTranslated, contentFor, translationOn } from './i18n.js';
 
 const CFG = window.SCHLEP_CONFIG || {};
@@ -215,7 +216,7 @@ function renderFeed() {
     h += list.map((s) => { const p = S.get(s.schleper_id) || {}; return `<div class="row click ${state.hot === s.id ? 'hot' : ''}" data-act="open-schlep" data-id="${esc(s.id)}">${voteHtml('schlep', s.id)}<div class="body"><div class="title">${tx('schlep', s.id, 'title', s.title, s.schleper_id)}</div><div class="dim">${esc(city(s.origin_city))} → ${esc(city(s.dest_city))}</div><div class="mono">@${esc(p.handle)} · ${fmtKm(km(s))} km</div></div></div>`; }).join('') || `<div class="empty">${esc(t('No schleps logged yet. Be the first.'))}</div>`;
   } else if (state.tab === 'bags') {
     const list = world.bags.filter((b) => ok(b.schleper_id)).sort((a, b) => score('bag', b.id) - score('bag', a.id)).slice(0, 60);
-    h += list.map((b) => { const p = S.get(b.schleper_id) || {}, m = M.get(b.model_id); return `<div class="row">${voteHtml('bag', b.id)}<div class="thumb">${bagPic(b)}</div><div class="body"><div class="title">${esc(bagName(b))}</div><button class="ghost small mono" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)} · ${esc(city(p.home_city))}</button>${modelChips(m)}</div></div>`; }).join('') || `<div class="empty">${esc(t('No bags in any trunk yet.'))}</div>`;
+    h += list.map((b) => { const p = S.get(b.schleper_id) || {}, m = M.get(b.model_id); return `<div class="row">${voteHtml('bag', b.id)}<div class="thumb">${bagPic(b)}</div><div class="body"><div class="title bagname">${esc(bagName(b))}</div><button class="ghost small mono" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)} · ${esc(city(p.home_city))}</button>${modelChips(m)}</div></div>`; }).join('') || `<div class="empty">${esc(t('No bags in any trunk yet.'))}</div>`;
   } else {
     const list = world.schlepers.filter((s) => ok(s.id)).sort((a, b) => followers(b.id) - followers(a.id));
     h += list.map((s) => `<div class="row click ${state.sel === s.id ? 'hot' : ''}" data-act="open-schleper" data-id="${esc(s.id)}">${avatar(s)}<div class="body"><div class="title">${esc(s.display_name)}</div><div class="mono">@${esc(s.handle)} · ${esc(city(s.home_city))}</div><div class="dim">${esc(plural(bagsOf(s.id).length, '{n} bag', '{n} bags'))} · ${esc(plural(schlepsOf(s.id).length, '{n} schlep', '{n} schleps'))} · ${esc(plural(followers(s.id), '{n} follower', '{n} followers'))}</div></div></div>`).join('') || `<div class="empty">${esc(t('No schlepers match.'))}</div>`;
@@ -249,10 +250,11 @@ function renderDrawer() {
   h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
   h += bags.length ? `<div class="trunk">${bags.map((b) => {
     const m = M.get(b.model_id), twins = world.bags.filter((x) => x.model_id === b.model_id && x.schleper_id !== s.id).length;
-    return `<div class="bag"><div class="pic">${bagPic(b)}</div><div><div class="title">${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
+    return `<div class="bag"><div class="pic">${bagPic(b)}</div><div><div class="title bagname">${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
+      ${placesOf(b).length ? `<div class="places">${placesOf(b).map((p) => `<span class="pchip" title="${esc(p.label)}">${placeChip(p)}</span>`).join('')}</div>` : ''}
       ${b.notes ? `<div class="dim">${tx('bag', b.id, 'notes', b.notes, s.id)}</div>` : ''}
       <div class="foot">${voteHtml('bag', b.id)}${twins ? `<button class="chip" data-act="filter" data-t="model" data-v="${esc(b.model_id)}">${esc(plural(twins, '{n} bag twin', '{n} bag twins'))}</button>` : ''}</div>
-      ${mine ? `<div class="foot"><button class="small" data-act="tag-model" data-id="${esc(b.model_id)}">+ ${esc(t('tag'))}</button><button class="small" data-act="delete-bag" data-id="${esc(b.id)}">${esc(t('Remove'))}</button></div>` : ''}</div>`;
+      ${mine ? `<div class="foot"><button class="small" data-act="edit-bag" data-id="${esc(b.id)}">+ ${esc(t('places'))}</button><button class="small" data-act="tag-model" data-id="${esc(b.model_id)}">+ ${esc(t('tag'))}</button><button class="small" data-act="delete-bag" data-id="${esc(b.id)}" aria-label="${esc(t('Remove'))}">✕</button></div>` : ''}</div>`;
   }).join('')}</div>` : `<div class="dim">${esc(mine ? t('Your trunk is empty. Add the bag you travel with most.') : t('Nothing in this trunk yet.'))}</div>`;
   h += `</div>`;
 
@@ -429,34 +431,108 @@ function openProfileForm() {
   const pick = cityPicker($('#home-pick', form), initial, (c) => { const cc = c.cc || ccFromPlace(c.label); if (!langTouched && cc) form.lang.value = defaultLangFor(cc); });
 }
 
+/* ---------------- chip inputs (style tags, places) ---------------- */
+const placesOf = (bag) => { try { const v = JSON.parse(bag.places || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const placeChip = (p) => `${p.cc ? flagImg(p.cc) : '<span class="flag">📍</span>'}<span>${esc(city(p.label))}</span>`;
+const allTags = () => { const n = new Map(); world.models.forEach((m) => tagsOfModel(m).forEach((x) => n.set(x, (n.get(x) || 0) + 1))); return [...n].sort((a, b) => b[1] - a[1]).map(([x]) => x); };
+
+// Type, then comma / semicolon / Enter turns the text into a chip. Paste "a, b; c" for three.
+// Backspace in an empty box removes the last chip. Suggestions are tap-to-add.
+function chipInput(host, { initial = [], placeholder = '', key, parse, suggest, chip: drawChip, max = 40, hint = '', always = false }) {
+  host.classList.add('chip-field');
+  // Suggestions sit inline under the box (never over the next field).
+  host.innerHTML = `<div class="chipbox"><span class="chips-in"></span><input type="text" autocomplete="off" placeholder="${esc(placeholder)}" enterkeyhint="done"></div>${hint ? `<div class="hint">${esc(hint)}</div>` : ''}<div class="sugg" hidden></div>`;
+  const box = $('.chipbox', host), wrap = $('.chips-in', host), input = $('input', host), pop = $('.sugg', host);
+  let items = [], sugg = [];
+  const has = (v) => items.some((x) => key(x) === key(v));
+  const draw = () => {
+    wrap.innerHTML = items.map((v, i) => `<span class="ichip">${drawChip(v)}<button type="button" data-i="${i}" aria-label="${esc(t('Remove'))}">✕</button></span>`).join('');
+    input.placeholder = items.length ? '' : placeholder;
+  };
+  const add = (v) => { if (v && !has(v) && items.length < max) { items.push(v); draw(); host.dispatchEvent(new Event('change')); } };
+  const commit = (text) => {
+    text = String(text || '').trim(); if (!text) return;
+    const exact = sugg.find((x) => key(x.value) === key(parse(text) || {}) || x.label.toLowerCase() === text.toLowerCase());
+    add(exact ? exact.value : parse(text));
+  };
+  const showSugg = () => {
+    sugg = suggest(input.value.trim()).filter((x) => !has(x.value)).slice(0, 8);
+    pop.innerHTML = sugg.map((x, i) => `<button type="button" data-s="${i}">${x.html}</button>`).join('');
+    pop.hidden = !sugg.length || (!always && !input.value.trim());
+  };
+  initial.forEach(add);
+  showSugg();
+  input.addEventListener('keydown', (e) => {
+    if (e.key === ',' || e.key === ';' || e.key === 'Enter') { e.preventDefault(); if (e.key === 'Enter' && !input.value.trim() && sugg.length && input.dataset.typed) { add(sugg[0].value); } else commit(input.value); input.value = ''; input.dataset.typed = ''; showSugg(); }
+    else if (e.key === 'Backspace' && !input.value && items.length) { items.pop(); draw(); }
+  });
+  input.addEventListener('input', () => {
+    input.dataset.typed = '1';
+    if (/^\s/.test(input.value)) input.value = input.value.trimStart();
+    if (/[,;]/.test(input.value)) { const parts = input.value.split(/[,;]/); input.value = parts.pop().trimStart(); parts.forEach(commit); }
+    showSugg();
+  });
+  input.addEventListener('focus', showSugg);
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement === input) return; if (input.value.trim()) { commit(input.value); input.value = ''; } showSugg(); }, 150));
+  box.addEventListener('click', (e) => { e.preventDefault(); const b = e.target.closest('button[data-i]'); if (b) { items.splice(+b.dataset.i, 1); draw(); showSugg(); } input.focus(); });
+  pop.addEventListener('mousedown', (e) => e.preventDefault());
+  pop.addEventListener('click', (e) => { e.preventDefault(); const b = e.target.closest('button[data-s]'); if (b) { add(sugg[+b.dataset.s].value); input.value = ''; showSugg(); } });
+  return { get values() { if (input.value.trim()) { commit(input.value); input.value = ''; } return items.slice(); } };
+}
+function tagField(host, initial = [], skip = () => []) {
+  return chipInput(host, {
+    initial, key: (x) => x, parse: (x) => slug(x).slice(0, 24) || null, chip: (x) => `#${esc(x)}`, always: true,
+    placeholder: t('ultralight, heritage, techwear…'), hint: t('Comma or semicolon makes a tag. Tap one below to add it.'), max: 8,
+    suggest: (q) => allTags().filter((x) => !skip().includes(x) && (!q || x.includes(slug(q)))).slice(0, 8).map((x) => ({ value: x, label: x, html: `#${esc(x)}` })),
+  });
+}
+function placesField(host, initial = []) {
+  return chipInput(host, {
+    initial, key: (p) => (p.label || '').toLowerCase(), chip: placeChip,
+    parse: (x) => { const c = searchCities(x, 1)[0]; if (c && c.name.toLowerCase() === x.toLowerCase()) return { label: c.label, cc: c.cc, lat: c.lat, lng: c.lng }; const cc = ccFromCountry(x); return { label: cc ? (COUNTRIES.find((k) => k.cc === cc) || {}).name || x : x, cc }; },
+    placeholder: t('Japan, Lisbon, Patagonia…'), hint: t('Countries or cities. Comma or semicolon adds one.'),
+    suggest: (q) => {
+      if (!q) return [];
+      const lq = q.toLowerCase();
+      const countries = COUNTRIES.filter((c) => c.name.toLowerCase().startsWith(lq)).slice(0, 4).map((c) => ({ value: { label: c.name, cc: c.cc }, label: c.name, html: `${flagImg(c.cc)}<span>${esc(c.name)}</span><span class="mono">${esc(t('country'))}</span>` }));
+      const cities = searchCities(q, 5).map((c) => ({ value: { label: c.label, cc: c.cc, lat: c.lat, lng: c.lng }, label: c.name, html: `${flagImg(c.cc)}<span>${esc(c.label)}</span><span class="mono">${esc(t('city'))}</span>` }));
+      return [...countries, ...cities];
+    },
+  });
+}
+
 function openBagForm() {
   if (!needMe()) return;
   let photo = null, busy = false;
   const form = openForm(`<h2>${esc(t('Add a bag to your trunk'))}</h2>
-    <div class="two"><label>${esc(t('Brand'))}<input name="brand" list="dl-brands" required maxlength="60" autocomplete="off" placeholder="Osprey"></label>
-    <label>${esc(t('Model'))}<input name="model" list="dl-models" required maxlength="80" autocomplete="off" placeholder="Farpoint 40"></label></div>
+    <div class="two"><label>${esc(t('Brand'))}<input name="brand" class="caps" list="dl-brands" required maxlength="60" autocomplete="off" placeholder="OSPREY"></label>
+    <label>${esc(t('Model'))}<input name="model" class="caps" list="dl-models" required maxlength="80" autocomplete="off" placeholder="FARPOINT 40"></label></div>
     <datalist id="dl-brands">${world.brands.map((b) => `<option value="${esc(b.name)}">`).join('')}</datalist><datalist id="dl-models"></datalist>
     <div id="known" class="note"></div>
-    <div id="newmodel" class="two" hidden><label>${esc(t('Category'))}<select name="category">${CATEGORIES.map((c) => `<option value="${c}">${esc(catName(c))}</option>`).join('')}</select></label>
-    <label>${esc(t('Style tags'))}<input name="tags" maxlength="120" placeholder="ultralight, heritage"></label></div>
-    <label>${esc(t('Nickname (optional)'))}<input name="nickname" maxlength="40"></label>
+    <div id="newmodel" hidden><label>${esc(t('Category'))}<select name="category">${CATEGORIES.map((c) => `<option value="${c}">${esc(catName(c))}</option>`).join('')}</select></label></div>
+    <label>${esc(t('Style tags'))}<div id="tag-field"></div></label>
+    <label>${esc(t('Nickname (optional)'))}<input name="nickname" maxlength="40" placeholder="${esc(t('Old Faithful'))}"></label>
+    <label>${esc(t('Places it’s been'))}<div id="places-field"></div></label>
     <label>${esc(t('Photo'))}<input name="photo" type="file" accept="image/*"></label>
     <div class="checks"><label><input type="checkbox" name="cut" checked> ${esc(t('Clean up the background'))}</label></div>
-    <div class="preview"><span class="note" id="photo-status">${esc(t('No photo yet. A plain backdrop gives the cleanest cutout.'))}</span></div>
-    <label>${esc(t('Notes (optional)'))}<textarea name="notes" maxlength="300" placeholder="${esc(t('Zippers, repairs, what it has survived'))}"></textarea></label>`,
+    <div class="preview"><span class="note" id="photo-status">${esc(t('No photo yet. A plain backdrop gives the cleanest cutout.'))}</span></div>`,
   async (f) => {
     if (!f.brand.value.trim() || !f.model.value.trim()) return t('Brand and model are required');
     if (busy) return t('Still preparing the photo');
-    await call('addBag', { brand_name: f.brand.value, model_name: f.model.value, category: f.category.value, style_tags: f.tags.value, nickname: f.nickname.value, notes: f.notes.value, image_data: photo || '' });
+    await call('addBag', { brand_name: f.brand.value, model_name: f.model.value, category: f.category.value, style_tags: tags.values.join(','), nickname: f.nickname.value, image_data: photo || '', places: JSON.stringify(places.values) });
     select(world.me); toast(t('Bag saved to your trunk'));
   });
-  const known = $('#known', form), nm = $('#newmodel', form), find = () => {
+  const known = $('#known', form), nm = $('#newmodel', form);
+  let matched = null;
+  const tags = tagField($('#tag-field', form), [], () => tagsOfModel(matched)), places = placesField($('#places-field', form));
+  const find = () => {
     const b = world.brands.find((x) => x.name.toLowerCase() === form.brand.value.trim().toLowerCase());
     $('#dl-models', form).innerHTML = world.models.filter((m) => !b || m.brand_id === b.id).map((m) => `<option value="${esc(m.name)}">`).join('');
     const m = b && world.models.find((x) => x.brand_id === b.id && x.name.toLowerCase() === form.model.value.trim().toLowerCase());
+    matched = m || null;
     const typed = form.brand.value.trim() && form.model.value.trim();
     nm.hidden = !!m || !typed;
-    known.textContent = m ? `${t('In the catalog')}: ${catName(m.category)}${m.style_tags ? ' · ' + tagsOfModel(m).map((x) => '#' + x).join(' ') : ''}` : typed ? t('New to the catalog. You are adding it for every schleper.') : '';
+    known.innerHTML = m ? `${esc(t('In the catalog'))}: ${esc(catName(m.category))}${m.style_tags ? ' · ' + tagsOfModel(m).map((x) => '#' + esc(x)).join(' ') + ` <span class="dim">(${esc(t('add more below'))})</span>` : ''}` : typed ? esc(t('New to the catalog. You are adding it for every schleper.')) : '';
   };
   form.brand.addEventListener('input', find); form.model.addEventListener('input', find); find();
   const prep = async () => {
@@ -471,6 +547,18 @@ function openBagForm() {
     busy = false;
   };
   form.photo.addEventListener('change', prep); form.cut.addEventListener('change', prep);
+}
+
+function openEditBagForm(bagId) {
+  const bag = G.get(bagId); if (!bag) return;
+  const form = openForm(`<h2 class="caps">${esc(bagName(bag))}</h2>
+    <label>${esc(t('Nickname (optional)'))}<input name="nickname" maxlength="40" value="${esc(bag.nickname || '')}" placeholder="${esc(t('Old Faithful'))}"></label>
+    <label>${esc(t('Places it’s been'))}<div id="places-field"></div></label>`,
+  async (f) => {
+    await call('updateBag', { id: bag.id, nickname: f.nickname.value, places: JSON.stringify(places.values) });
+    render(); toast(t('Bag updated'));
+  });
+  const places = placesField($('#places-field', form), placesOf(bag));
 }
 
 function openSchlepForm() {
@@ -560,6 +648,7 @@ document.addEventListener('click', async (e) => {
     case 'my-trunk': select(world.me); break;
     case 'edit-profile': openProfileForm(); break;
     case 'add-bag': openBagForm(); break;
+    case 'edit-bag': openEditBagForm(d.id); break;
     case 'add-schlep': openSchlepForm(); break;
     case 'add-moment': e.stopPropagation(); openMomentForm(d.id); break;
     case 'close-modal': $('#modal').close(); break;

@@ -83,7 +83,23 @@ const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 10);
 const today = () => new Date().toISOString().slice(0, 10);
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
-export const cleanTags = (v) => [...new Set(String(v || '').split(',').map((t) => slug(t)).filter(Boolean))].slice(0, 8).join(',');
+// Mirrors places_() in backend/Code.gs.
+export function cleanPlaces(v) {
+  let list = [];
+  try { list = typeof v === 'string' ? JSON.parse(v || '[]') : v || []; } catch (e) { list = []; }
+  if (!Array.isArray(list)) return '[]';
+  const seen = new Set(), out = [];
+  for (const x of list) {
+    const label = str(x && x.label, 60);
+    if (!label || seen.has(label.toLowerCase()) || out.length >= 40) continue;
+    seen.add(label.toLowerCase());
+    const o = { label, cc: /^[A-Z]{2}$/.test((x && x.cc) || '') ? x.cc : '' };
+    if (x.lat !== '' && x.lat != null && isFinite(x.lat) && isFinite(x.lng)) { o.lat = Math.round(x.lat * 1e4) / 1e4; o.lng = Math.round(x.lng * 1e4) / 1e4; }
+    out.push(o);
+  }
+  return JSON.stringify(out);
+}
+export const cleanTags = (v) => [...new Set(String(v || '').split(/[,;]/).map((t) => slug(t)).filter(Boolean))].slice(0, 8).join(',');
 
 function snapshot() {
   const scores = {}, myVotes = {};
@@ -130,7 +146,14 @@ function demoCall(action, p) {
       if (!brand) { brand = { id: uid('br'), name: bn, created_by: demoMe, created_at: today() }; db.brands.push(brand); }
       let model = db.models.find((m) => m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase());
       if (!model) { model = { id: uid('md'), brand_id: brand.id, name: mn, category: str(p.category, 30) || 'other', style_tags: cleanTags(p.style_tags), created_by: demoMe, created_at: today() }; db.models.push(model); }
-      db.bags.push({ id: uid('bag'), schleper_id: demoMe, model_id: model.id, nickname: str(p.nickname, 40), notes: str(p.notes, 300), image_url: p.image_data || '', created_at: today() });
+      else if (cleanTags(p.style_tags)) model.style_tags = cleanTags([model.style_tags, p.style_tags].join(','));
+      db.bags.push({ id: uid('bag'), schleper_id: demoMe, model_id: model.id, nickname: str(p.nickname, 40), notes: str(p.notes, 300), image_url: p.image_data || '', created_at: today(), places: cleanPlaces(p.places) });
+      break;
+    }
+    case 'updateBag': {
+      const bag = db.bags.find((b) => b.id === p.id && b.schleper_id === demoMe);
+      if (!bag) return fail('You can only edit bags in your own trunk');
+      bag.nickname = str(p.nickname, 40); bag.places = cleanPlaces(p.places);
       break;
     }
     case 'deleteBag': db.bags = db.bags.filter((b) => !(b.id === p.id && b.schleper_id === demoMe)); break;

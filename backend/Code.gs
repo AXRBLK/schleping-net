@@ -16,7 +16,7 @@ const COLS = {
   Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at', 'lang', 'home_cc'],
   Brands: ['id', 'name', 'created_by', 'created_at'],
   Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at'],
-  Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at'],
+  Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places'],
   Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at'],
   Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at'],
   Votes: ['id', 'schleper_id', 'target_type', 'target_id', 'value', 'created_at'],
@@ -162,8 +162,16 @@ function handle_(req) {
         if (!brand) { brand = { id: uid_('br'), name: bn, created_by: me.id, created_at: now_() }; append_('Brands', brand); }
         let model = rows_('Models').filter(function (m) { return m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase(); })[0];
         if (!model) { model = { id: uid_('md'), brand_id: brand.id, name: mn, category: str_(p.category, 30) || 'other', style_tags: tags_(p.style_tags), created_by: me.id, created_at: now_() }; append_('Models', model); }
+        else if (tags_(p.style_tags)) { const merged = tags_(model.style_tags + ',' + p.style_tags); if (merged !== model.style_tags) { model.style_tags = merged; update_('Models', model); } }
         const id = uid_('bag'), img = saveImage_(p.image_data, id);
-        append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_() });
+        append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_(), places: places_(p.places) });
+        break;
+      }
+      case 'updateBag': {
+        const bag = rows_('Bags').filter(function (b) { return b.id === p.id && b.schleper_id === me.id; })[0];
+        if (!bag) return fail('You can only edit bags in your own trunk');
+        bag.nickname = str_(p.nickname, 40); bag.places = places_(p.places);
+        update_('Bags', bag);
         break;
       }
       case 'deleteBag': {
@@ -231,6 +239,23 @@ function handle_(req) {
   } finally { lock.releaseLock(); }
 }
 const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+
+/** "Places it's been": up to 40 countries or cities, stored as JSON [{label, cc, lat, lng}]. */
+function places_(v) {
+  let list = [];
+  try { list = typeof v === 'string' ? JSON.parse(v || '[]') : (v || []); } catch (e) { list = []; }
+  if (!Array.isArray(list)) return '[]';
+  const seen = {}, out = [];
+  list.forEach(function (x) {
+    const label = str_(x && x.label, 60);
+    if (!label || seen[label.toLowerCase()] || out.length >= 40) return;
+    seen[label.toLowerCase()] = 1;
+    const o = { label: label, cc: /^[A-Z]{2}$/.test(x.cc || '') ? x.cc : '' };
+    if (geo_(x.lat, x.lng)) { o.lat = Math.round(Number(x.lat) * 1e4) / 1e4; o.lng = Math.round(Number(x.lng) * 1e4) / 1e4; }
+    out.push(o);
+  });
+  return JSON.stringify(out);
+}
 
 /* ---------- translation (Apps Script's built-in Google Translate) ---------- */
 // Every translation is cached in the Translations tab, keyed by kind|language|hash of the

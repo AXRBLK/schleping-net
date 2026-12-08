@@ -53,7 +53,9 @@ export function demoWorld() {
     t.schlepers.push({ id: sid, handle, display_name: name, avatar_url: '', bio, home_city: c.label, home_lat: c.lat, home_lng: c.lng, home_cc: c.cc, lang: defaultLangFor(c.cc), created_at: '2026-01-0' + (1 + (i % 9)) });
     const bagIds = bags.map((bm, j) => {
       const [b, m] = bm.split('|'), id = `bag_${handle}_${j}`;
-      t.bags.push({ id, schleper_id: sid, model_id: 'md_' + slug(b) + '_' + slug(m), nickname: '', notes: '', image_url: '', created_at: '2026-01-10' });
+      const been = [c, ...schleps.map((x) => cityByName(x[1]))].filter((x, k, a) => x && a.indexOf(x) === k).slice(0, 4);
+      t.bags.push({ id, schleper_id: sid, model_id: 'md_' + slug(b) + '_' + slug(m), nickname: '', notes: '', image_url: '', created_at: '2026-01-10',
+        places: JSON.stringify(been.map((x) => ({ label: x.label, cc: x.cc, lat: x.lat, lng: x.lng }))) });
       return id;
     });
     schleps.forEach(([from, to, title, start, end], j) => {

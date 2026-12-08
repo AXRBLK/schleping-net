@@ -14,6 +14,7 @@ Static front end (GitHub Pages, no build step) + Google Sheets/Drive backend beh
 - **Kindred schlepers**: similarity = 3 points per identical model, 1 per shared brand, 1 per shared style tag. Click any brand, model or tag chip to light up everyone who carries it.
 - **Follow** other schlepers. **Light and dark mode** (follows the system setting until you pick one).
 - **Languages**: a flag picker in the upper right offers 47 languages. A schleper's language defaults from their home base's country and is saved to their profile; visitors get their browser's language. App text and other schlepers' posts (titles, notes, bios, moments) are translated by Google through the Apps Script backend, with a "Translated by Google · Show original" line on every translated post. Posts already in the reader's language are left alone.
+- **Bag form**: brand and model display in caps. Style tags and "Places it's been" are chip fields (comma or semicolon makes a chip; popular tags and matching countries/cities are tap-to-add). Tags added to a model already in the catalog are merged into it for everyone. Places can be added later from the bag card.
 - **Moments**: pins start with a place search (Google Places: shops, landmarks, addresses), which fills in the title. The date defaults to today.
 
 **Live / Demo switch** (bottom left): Demo shows fictional sample schlepers and keeps changes in that browser only. `?demo=1` or `?demo=0` in the URL does the same. With `API_URL` empty the site is always in demo mode.

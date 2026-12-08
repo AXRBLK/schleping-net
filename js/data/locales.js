@@ -53,6 +53,12 @@ const NAMES = {
   Taiwan: 'TW', 'South Korea': 'KR', Korea: 'KR', Japan: 'JP', Mongolia: 'MN', Australia: 'AU', 'New Zealand': 'NZ',
   Fiji: 'FJ', 'French Polynesia': 'PF',
 };
+// One display name per country: the first spelled-out name (not an abbreviation like USA).
+export const COUNTRIES = (() => {
+  const best = new Map();
+  for (const [name, cc] of Object.entries(NAMES)) if (!best.has(cc) && /[a-z]/.test(name)) best.set(cc, name);
+  return [...best].map(([cc, name]) => ({ cc, name })).sort((a, b) => a.name.localeCompare(b.name));
+})();
 export const ccFromCountry = (name) => NAMES[String(name || '').trim()] || '';
 export const ccFromPlace = (label) => ccFromCountry(String(label || '').split(',').pop());
 export const defaultLangFor = (cc) => (COUNTRY_LANGS[cc] || ['en'])[0];
