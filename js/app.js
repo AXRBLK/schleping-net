@@ -235,10 +235,26 @@ function langButton() {
   const l = getLang(), cc = flagFor(l, ccOf(me()) || browserRegion());
   return `<button class="lang-btn" data-act="lang-menu" aria-haspopup="listbox" aria-expanded="${!$('#lang-pop').hidden}" title="${esc(t('Language'))}: ${esc(langInfo(l).name)}">${flagImg(cc)}<span>${esc(l.split('-')[0].toUpperCase())}</span></button>`;
 }
+// Accent colour: ?accent= in the URL (to try one), then the config sheet's "accent" setting.
+const ACCENTS = ['green', 'turquoise', 'cyan', 'mint', 'ultraviolet', 'magenta'];
+function applyAccent() {
+  let want = ''; try { want = new URLSearchParams(location.search).get('accent') || ''; } catch (e) { /* ignore */ }
+  want = String(want || cfg().accent || 'green').toLowerCase().trim();
+  if (!ACCENTS.includes(want)) want = 'green';
+  if (document.documentElement.dataset.accent === want) return;
+  document.documentElement.dataset.accent = want;
+  if (globe) setTheme(state.theme);
+}
+// "Schlepping" only reads naturally in English and languages that share the root (German
+// schleppen, Dutch slepen, Yiddish). Everywhere else we translate "carrying" instead, so the
+// tagline doesn't come back with an untranslated English word in the middle.
+const SCHLEP_LANGS = new Set(['en', 'de', 'nl', 'yi']);
+const taglineSource = (s) => (SCHLEP_LANGS.has(baseLang(getLang())) ? s : String(s).replace(/schle?p+ing/gi, (w) => (w[0] === 'S' ? 'Carrying' : 'carrying')));
 function renderTop() {
+  applyAccent();
   const m = me(), a = [];
   a.push(`<button class="only-mobile" data-act="toggle-feed">${esc(t('Top'))}</button>`);
-  if (m) a.push(`<button data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button data-act="add-bag">+ ${esc(t('Add bag'))}</button><button class="primary" data-act="my-trunk">${esc(t('My trunk'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
+  if (m) a.push(`<button class="primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button class="primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button><button data-act="my-trunk">${esc(t('My trunk'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else if (state.signedIn) a.push(`<button class="primary" data-act="edit-profile">${esc(t('Set your home base'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else a.push(`<button class="primary" data-act="sign-in">${esc(DEMO ? t('Try it as a schleper') : t('Sign in'))}</button>`);
   a.push(`<button data-act="theme" title="${esc(t('Switch between light and dark mode'))}">${state.theme === 'night' ? '☀ ' + esc(t('Light')) : '☾ ' + esc(t('Dark'))}</button>`);
@@ -254,7 +270,7 @@ function renderTop() {
   banner.hidden = !DEMO;
   if (DEMO) banner.innerHTML = `${esc(t('Demo mode: sample schlepers are fictional and changes stay in this browser.'))}<button data-act="reset-demo">${esc(t('Reset'))}</button>`;
   // Demo / live switch (only offered when a live backend is configured).
-  $('#tagline').textContent = cfg().tagline ? t(cfg().tagline) : '';
+  $('#tagline').textContent = cfg().tagline ? t(taglineSource(cfg().tagline)) : '';
   const ann = $('#announce');
   ann.hidden = !cfg().announcement;
   if (cfg().announcement) ann.textContent = t(cfg().announcement);
@@ -286,6 +302,7 @@ const closeLangMenu = () => { if (!$('#lang-pop').hidden) { $('#lang-pop').hidde
 function renderStats() {
   const total = world.schleps.reduce((n, s) => n + km(s), 0);
   $('#stats').innerHTML = `<b>${world.schlepers.length}</b> ${esc(t('schlepers'))} · <b>${world.bags.length}</b> ${esc(t('bags'))} · <b>${world.schleps.length}</b> ${esc(t('schleps'))} · <b>${fmtKm(total)}</b> ${esc(t('km schlepped'))}`;
+  $('#legend').innerHTML = `<span><i class="sch"></i>${esc(t('Schlepers'))}</span><span><i class="rt"></i>${esc(t('Schleps'))}</span><span><i class="pin"></i>${esc(t('Pins'))}</span>`;
   $('#view-label').textContent = state.flat ? t('FLAT · GOOGLE MAPS') : t('GLOBE');
 }
 
@@ -388,7 +405,8 @@ function renderDrawer() {
     }).join('')}</div>`;
   }
   const kin = kindred(s.id);
-  if (kin.length) h += `<div class="section"><h3><span>${esc(t('Kindred schlepers'))}</span></h3>${kin.map(({ s: o, why }) => `<div class="row" style="padding:8px 0">${avatar(o)}<div class="body"><button class="ghost" style="padding:0;font-weight:500" data-act="open-schleper" data-id="${esc(o.id)}">${esc(o.display_name)}</button><div class="mono">@${esc(o.handle)} · ${esc(city(o.home_city))}</div><div class="chips" style="margin-top:4px">${why.slice(0, 4).map((w) => chip(w.t, w.v, w.label)).join('')}</div></div>${followBtn(o)}</div>`).join('')}</div>`;
+  if (kin.length) h += `<div class="section"><h3><span>${esc(t('Kindred schlepers'))} <button type="button" class="qmark" data-act="kin-help" aria-expanded="false" aria-controls="kin-help" title="${esc(t('Why these schlepers?'))}">?</button></span></h3>
+    <p class="kin-help" id="kin-help" hidden>${esc(t('Schlepers whose trunks look like this one. Carrying the exact same bag model counts most, then the same brand or a shared style tag. The tags under each name show what you have in common; tap one to see everyone who shares it.'))}</p>${kin.map(({ s: o, why }) => `<div class="row" style="padding:8px 0">${avatar(o)}<div class="body"><button class="ghost" style="padding:0;font-weight:500" data-act="open-schleper" data-id="${esc(o.id)}">${esc(o.display_name)}</button><div class="mono">@${esc(o.handle)} · ${esc(city(o.home_city))}</div><div class="chips" style="margin-top:4px">${why.slice(0, 4).map((w) => chip(w.t, w.v, w.label)).join('')}</div></div>${followBtn(o)}</div>`).join('')}</div>`;
   el.hidden = false; el.innerHTML = h;
 }
 
@@ -996,6 +1014,7 @@ document.addEventListener('click', async (e) => {
     case 'reset-demo': resetDemo(); state.sel = state.hot = null; state.signedIn = false; await act('world', {}, t('Demo reset')); break;
     case 'my-trunk': select(world.me); break;
     case 'edit-profile': openProfileForm(); break;
+    case 'kin-help': { const p = $('#kin-help'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); break; }
     case 'add-bag': openBagForm(); break;
     case 'edit-bag': openEditBagForm(d.id); break;
     case 'add-repair': openRepairForm(d.id); break;
@@ -1043,7 +1062,8 @@ function setTheme(th) {
   state.theme = th; document.documentElement.dataset.theme = th;
   try { localStorage.setItem('schlep.theme', th); } catch (e) { /* ignore */ }
   globe.setTheme(); renderTop();
-  if (mapApi) { mapApi.setTheme(th, getComputedStyle(document.documentElement).getPropertyValue('--neon').trim()); const l = layers(); mapApi.setData(l.points, l.arcs); }
+  if (mapApi) { const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+    mapApi.setTheme(th, v('--neon'), { home: v('--c-schleper'), dest: v('--c-schlep'), pin: v('--c-pin'), bag: v('--c-bag') }); const l = layers(); mapApi.setData(l.points, l.arcs); }
 }
 
 /* ---------------- boot ---------------- */

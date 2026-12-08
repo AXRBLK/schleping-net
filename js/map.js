@@ -49,25 +49,26 @@ export async function createMap(el, key, { onExit, onPick, exitZoom = 5 }) {
     gestureHandling: 'greedy', isFractionalZoomEnabled: true, backgroundColor: '#07090a', clickableIcons: false,
   });
   const geocoder = new Geocoder();
-  let overlays = [], active = false, neon = '#39ff14';
+  let overlays = [], active = false, neon = '#39ff14', C = {};
+  const colorOf = (k) => C[k] || neon;
   map.addListener('zoom_changed', () => { if (active && map.getZoom() < exitZoom) { const c = map.getCenter(); onExit([c.lng(), c.lat()], map.getZoom()); } });
 
   const api = {
     show(lngLat, zoom) { active = true; map.setOptions({ center: { lat: lngLat[1], lng: lngLat[0] }, zoom }); },
     hide() { active = false; },
-    setTheme(name, neonColor) { neon = neonColor; map.setOptions({ styles: name === 'paper' ? PAPER : DARK, backgroundColor: name === 'paper' ? '#f6f5f0' : '#07090a' }); },
+    setTheme(name, neonColor, colors) { neon = neonColor; C = colors || {}; map.setOptions({ styles: name === 'paper' ? PAPER : DARK, backgroundColor: name === 'paper' ? '#f6f5f0' : '#07090a' }); },
     zoomBy(d) { map.setZoom(map.getZoom() + d); },
     panTo(lngLat, zoom) { map.panTo({ lat: lngLat[1], lng: lngLat[0] }); if (zoom) map.setZoom(zoom); },
     setData(points, arcs) {
       overlays.forEach((o) => o.setMap(null)); overlays = [];
       for (const a of arcs) {
-        overlays.push(new google.maps.Polyline({ map, geodesic: true, clickable: false, strokeColor: neon, strokeOpacity: a.strong ? 0.95 : 0.3, strokeWeight: a.strong ? (a.hot ? 3.5 : 2.5) : 1,
+        overlays.push(new google.maps.Polyline({ map, geodesic: true, clickable: false, strokeColor: colorOf('dest'), strokeOpacity: a.strong ? 0.95 : 0.3, strokeWeight: a.strong ? (a.hot ? 3.5 : 2.5) : 1,
           path: [{ lat: a.from[1], lng: a.from[0] }, { lat: a.to[1], lng: a.to[0] }] }));
       }
       for (const p of points) {
         const home = p.kind === 'home';
         const m = new google.maps.Marker({ map, position: { lat: p.lat, lng: p.lng }, title: p.label || '', opacity: p.dim ? 0.3 : 1, zIndex: home ? 2 : 1,
-          icon: { path: p.kind === 'pin' ? 'M -4 -4 H 4 V 4 H -4 Z' : google.maps.SymbolPath.CIRCLE, scale: p.kind === 'pin' ? 1.2 : (p.r || 4) + 2, fillColor: home ? neon : '#07090a', fillOpacity: 1, strokeColor: neon, strokeWeight: 2 } });
+          icon: { path: p.kind === 'pin' ? 'M -4 -4 H 4 V 4 H -4 Z' : google.maps.SymbolPath.CIRCLE, scale: p.kind === 'pin' ? 1.2 : (p.r || 4) + 2, fillColor: home ? colorOf('home') : '#07090a', fillOpacity: 1, strokeColor: colorOf(p.kind), strokeWeight: 2 } });
         if (p.kind !== 'dest' || p.pick) m.addListener('click', () => onPick(p));
         overlays.push(m);
       }

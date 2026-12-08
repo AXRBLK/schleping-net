@@ -314,3 +314,33 @@ input.caps::placeholder { font-weight: 300; letter-spacing: .14em; }
 .route.return .stop-row { grid-template-columns: 1fr 132px 42px 42px; column-gap: 14px; }
 .itinerary li.ret { color: var(--dim); }
 #stops { display: grid; row-gap: 12px; }
+/* accent colours (config sheet "accent", or ?accent= to preview) */
+[data-accent="turquoise"] { --neon: #1de9d0; --neon-ink: #03201d; }
+[data-accent="cyan"] { --neon: #00e1ff; --neon-ink: #021a20; }
+[data-accent="mint"] { --neon: #5cffc8; --neon-ink: #04201a; }
+[data-accent="ultraviolet"] { --neon: #b26bff; --neon-ink: #13042a; }
+[data-accent="magenta"] { --neon: #ff3dd8; --neon-ink: #2a0322; }
+[data-theme="paper"][data-accent="turquoise"] { --neon: #00a294; --neon-ink: #ffffff; }
+[data-theme="paper"][data-accent="cyan"] { --neon: #008fb3; --neon-ink: #ffffff; }
+[data-theme="paper"][data-accent="mint"] { --neon: #00a36c; --neon-ink: #ffffff; }
+[data-theme="paper"][data-accent="ultraviolet"] { --neon: #7a2bd6; --neon-ink: #ffffff; }
+[data-theme="paper"][data-accent="magenta"] { --neon: #c4009b; --neon-ink: #ffffff; }
+/* map colours per layer: schleps use the accent, the rest get partners that don't clash */
+:root { --c-schlep: var(--neon); --c-schleper: #1de9d0; --c-pin: #ffd23f; --c-bag: #ff4fd8; }
+[data-theme="paper"] { --c-schleper: #00a294; --c-pin: #c98a00; --c-bag: #c4009b; }
+[data-accent="turquoise"], [data-accent="cyan"] { --c-schleper: #b8ff3c; }
+[data-theme="paper"][data-accent="turquoise"], [data-theme="paper"][data-accent="cyan"] { --c-schleper: #4f9a00; }
+[data-accent="mint"] { --c-schleper: #4da3ff; }
+[data-theme="paper"][data-accent="mint"] { --c-schleper: #1f6fd6; }
+[data-accent="ultraviolet"] { --c-bag: #ff8a3d; }
+[data-theme="paper"][data-accent="ultraviolet"] { --c-bag: #d4570f; }
+[data-accent="magenta"] { --c-bag: #b8ff3c; }
+[data-theme="paper"][data-accent="magenta"] { --c-bag: #4f9a00; }
+#legend { display: flex; gap: 12px; font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+#legend span { display: inline-flex; align-items: center; gap: 5px; }
+#legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+#legend i.sch { background: var(--c-schleper); } #legend i.rt { width: 14px; height: 2px; border-radius: 0; background: var(--c-schlep); }
+#legend i.pin { border-radius: 1px; background: var(--c-pin); }
+.qmark { width: 18px; height: 18px; padding: 0; border-radius: 50%; font: 700 11px var(--mono); line-height: 16px; text-align: center; vertical-align: 1px; margin-left: 4px; color: var(--dim); }
+.qmark[aria-expanded="true"], .qmark:hover { color: var(--neon); border-color: var(--neon); }
+.kin-help { font-size: 13px; line-height: 1.5; color: var(--dim); margin: 0 0 8px; }

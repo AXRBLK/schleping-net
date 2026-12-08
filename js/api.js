@@ -29,7 +29,7 @@ export function setDemoMode(on) {
 export const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
   schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1 };
 export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  tagline: 'The whole world of schlepping', announcement: '', points: DEFAULT_POINTS,
+  accent: 'green', tagline: 'The whole world of schlepping', announcement: '', points: DEFAULT_POINTS,
   levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 250 }, { name: 'Wanderer', min: 750 }, { name: 'Voyager', min: 2000 }, { name: 'Nomad', min: 5000 }, { name: 'Globetrotter', min: 12000 }, { name: 'Legend of the Trunk', min: 30000 }] };
 export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
 let idToken = null;

@@ -125,7 +125,7 @@ function world_(meId, signedIn) {
 
 /* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
 const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  tagline: '', announcement: '' };
+  accent: 'green', tagline: '', announcement: '' };
 // Points tab: every way to earn points. Scores are worked out in the browser from these
 // numbers and the facts in the database, so editing a value re-scores everyone.
 const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
