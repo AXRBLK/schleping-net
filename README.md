@@ -17,6 +17,7 @@ Static front end (GitHub Pages, no build step) + Google Sheets/Drive backend beh
 - **Bag form**: brand and model display in caps. Style tags and "Places it's been" are chip fields (comma or semicolon makes a chip; popular tags and matching countries/cities are tap-to-add). Tags added to a model already in the catalog are merged into it for everyone. Places can be added later from the bag card.
 - **Moments**: pins start with a place search (Google Places: shops, landmarks, addresses), which fills in the title. The date defaults to today.
 
+- **Product photos**: when a bag has no photo of its own, the form searches Brave Search for product shots of that brand and model and offers up to six; the schleper taps one or skips. The pick becomes the catalog photo for every bag of that model without its own picture (first pick wins). Photos stay on their original site: the card links the image from its source, credits the site, and falls back to Brave's thumbnail, then the outline, if the link breaks. Needs the `BRAVE_API_KEY` script property; switch off with `product_photos` in the config sheet.
 - **Multi-city schleps**: Start, From, To, and a + beside each stop to add one right below it, with a small arrival date that also ends the stop before it. End closes the last stop. Stored as JSON in `Schleps.stops`; the globe draws one line per leg and km add up across legs.
 - **Points**: pins earn points. A pin proven by your phone's location or a photo's GPS tag to be in the pin's own country earns 20 (verified, with a stamp badge and a star on the globe); any other pin earns 2. Repairs earn 10, plus 10 with a photo. Points build named levels on each profile, a Leaders tab, and bag mileage (km, points and repairs per bag). The backend decides the country with Google's reverse geocoder, so codes sent by the browser don't count.
 - **Repairs**: log what broke, how you fixed it, parts added, the story and a photo, from any bag in your trunk.
@@ -53,7 +54,7 @@ Backend files already exist in Google Drive (ab@xerophytelabs.dev), folder **Sch
    - Create an **OAuth client ID** of type *Web application*. Authorised JavaScript origins: the site origin (for example `https://axrblk.github.io`) and `http://localhost:8000` for local work.
 2. **Apps Script** (script.google.com, same account)
    - New project named `Schleping.Net API`, paste in `backend/Code.gs`.
-   - Project Settings > Script properties: `GOOGLE_CLIENT_ID` = the OAuth client ID from step 1.
+   - Project Settings > Script properties: `GOOGLE_CLIENT_ID` = the OAuth client ID from step 1, and `BRAVE_API_KEY` = a key from the Brave Search API dashboard (for product photos).
    - Run `authorize` once and accept the permissions (Sheets, Drive, external requests, and Google Translate). Its log line shows a test translation.
    - Deploy > New deployment > Web app. Execute as **Me**, access **Anyone**. Copy the `/exec` URL.
 3. **`js/config.js`**: fill in `API_URL`, `GOOGLE_CLIENT_ID`, `MAPS_API_KEY`. All three are public values by design; the restrictions in step 1 are what protect them.
@@ -72,6 +73,7 @@ Run locally with `python3 -m http.server 8000` and open http://localhost:8000.
 - **Public data**: profiles, trunks and schleps are readable by anyone. Emails and Google account IDs stay in the sheet and are never sent to the browser.
 - **No moderation tools yet**: remove bad rows directly in the sheet.
 - **Translation quota**: Apps Script's built-in Google Translate has a daily limit. When it runs out, app text stays English and posts show untranslated until the next day. Each string is translated once and cached, so normal use stays well under it. Translation needs no sign-in, so anyone could spend that quota; the backend only translates post text that already exists in the sheet, and caps UI requests at 200 short strings.
+- **Product photos belong to whoever shot them.** They're linked, not copied, with a credit to the source page. If a brand asks, clear the `image_*` cells on that row of the Models tab.
 - **Proof can be faked** by someone determined (a spoofed browser location or an edited photo). It keeps honest schlepers honest; it is not anti-cheat.
 - **Photo location** is read only from JPEGs, and many apps strip it when sharing. iPhone HEIC photos are usually converted to JPEG on upload, but whether the location survives depends on the phone's settings.
 - **Right-to-left languages** (Arabic, Hebrew, Persian, Urdu): posts display right to left, but the app layout stays left to right.

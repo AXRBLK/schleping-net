@@ -262,3 +262,19 @@ label.date-only input { max-width: 220px; }
 .itinerary li { display: flex; justify-content: space-between; gap: 10px; }
 .itinerary li::marker { color: var(--neon); font-family: var(--mono); }
 @media (max-width: 520px) { .stop-row { grid-template-columns: 112px 1fr auto; } .stop-row .del { grid-column: 3; } }
+
+/* ---------- product photos ---------- */
+.photo-chooser { display: grid; gap: 8px; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.photo-opt { display: grid; gap: 4px; padding: 6px; background: #fff; border: 2px solid var(--line); border-radius: 4px; }
+.photo-opt img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.photo-opt .mono { color: #555; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-opt.none { background: transparent; color: var(--dim); font: 12px var(--mono); place-content: center; min-height: 80px; }
+.photo-opt.on { border-color: var(--neon); box-shadow: 0 0 0 3px color-mix(in srgb, var(--neon) 30%, transparent); }
+.catalog-has { display: flex; gap: 12px; align-items: center; }
+.catalog-has img { width: 72px; height: 72px; object-fit: contain; background: #fff; border: 1px solid var(--line); }
+.bag .pic { position: relative; }
+.bag .pic img.catalog { background: #fff; padding: 6%; mix-blend-mode: normal; }
+.credit { position: absolute; right: 4px; bottom: 2px; font: 9px var(--mono); color: #777; text-decoration: none; background: rgba(255,255,255,.85); padding: 0 4px; }
+.credit:hover { color: #111; text-decoration: underline; }
+.thumb img.catalog { background: #fff; }

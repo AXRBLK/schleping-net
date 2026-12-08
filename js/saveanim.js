@@ -10,7 +10,12 @@
 const GRID = 18, SIZE = 216, CELL = SIZE / GRID;
 
 function loadImage(src) {
-  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  return new Promise((res, rej) => {
+    const i = new Image();
+    // Photos from other sites can only be read pixel by pixel if they allow it (CORS).
+    if (!/^data:/.test(src)) i.crossOrigin = 'anonymous';
+    i.onload = () => res(i); i.onerror = rej; i.src = src;
+  });
 }
 function glyphImage(glyph, ink) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${SIZE}" height="${SIZE}" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${glyph}</svg>`;
@@ -42,12 +47,16 @@ export function startPixelSave(host, { image, glyph, label = 'PACKING' } = {}) {
   const finished = new Promise((r) => { resolveFinish = r; });
 
   // Sample the source into GRID x GRID blocks; transparent blocks stay empty (cutout photos).
-  const ready = (async () => {
-    try { src = image ? await loadImage(image) : await glyphImage(glyph || '', ink); } catch (e) { src = null; }
-    if (!src) return;
+  const sample = (img) => {
     const small = document.createElement('canvas'); small.width = small.height = GRID;
-    const sctx = small.getContext('2d'); drawContain(sctx, src, GRID);
-    const d = sctx.getImageData(0, 0, GRID, GRID).data;
+    const sctx = small.getContext('2d'); drawContain(sctx, img, GRID);
+    return sctx.getImageData(0, 0, GRID, GRID).data; // throws if the image is from a site that doesn't allow reading it
+  };
+  const ready = (async () => {
+    let d = null;
+    try { if (image) { src = await loadImage(image); d = sample(src); } } catch (e) { src = null; d = null; }
+    // No readable photo: build the category outline instead.
+    if (!d) { try { src = await glyphImage(glyph || '', ink); d = sample(src); } catch (e) { src = null; return; } }
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       const k = (y * GRID + x) * 4;
       if (d[k + 3] > 40) cells.push({ x, y, c: `rgba(${d[k]},${d[k + 1]},${d[k + 2]},${(d[k + 3] / 255).toFixed(2)})` });

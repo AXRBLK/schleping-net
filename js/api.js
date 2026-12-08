@@ -26,7 +26,7 @@ export function setDemoMode(on) {
 }
 
 // Mirrors the Settings and Levels tabs of the config sheet; the live backend sends the real values.
-export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true,
+export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
   pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: 'The whole world of schlepping', announcement: '',
   levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 25 }, { name: 'Wanderer', min: 75 }, { name: 'Voyager', min: 200 }, { name: 'Nomad', min: 500 }, { name: 'Globetrotter', min: 1200 }, { name: 'Legend of the Trunk', min: 3000 }] };
 export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
@@ -64,6 +64,14 @@ export async function translateContent(lang, items) {
   const r = await remoteCall('translateContent', { lang, items });
   if (!r.ok) throw new Error(r.error);
   return r.results || [];
+}
+
+// Product photo options for a brand + model (live backend only; null in demo mode).
+export async function findBagPhotos(brand, model) {
+  if (DEMO) return null;
+  const r = await remoteCall('findBagPhotos', { brand, model });
+  if (!r.ok) throw new Error(r.error);
+  return r.photos || [];
 }
 
 async function remoteCall(action, payload) {

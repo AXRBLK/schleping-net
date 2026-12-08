@@ -1,5 +1,5 @@
 /* global d3, google */
-import { world, call, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, fallbackToDemo, setToken, hasToken, demoSignIn, demoSignOut, resetDemo } from './api.js';
+import { world, call, findBagPhotos, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, fallbackToDemo, setToken, hasToken, demoSignIn, demoSignOut, resetDemo } from './api.js';
 import { createGlobe, zoomForScale } from './globe.js';
 import { createMap } from './map.js';
 import { prepareBagPhoto } from './cutout.js';
@@ -135,10 +135,19 @@ const GLYPH = {
   messenger: '<rect x="8" y="18" width="32" height="22" rx="3"/><path d="M8 26h32M4 40 14 8h20l10 32M22 30h4"/>',
 };
 const glyphFor = (cat) => GLYPH[{ 'travel pack': 'backpack', daypack: 'backpack', briefcase: 'messenger', sling: 'messenger', other: 'tote' }[cat] || cat] || GLYPH.tote;
-function bagPic(bag) {
-  const u = safeImg(bag.image_url), m = M.get(bag.model_id);
-  return u ? `<img src="${esc(u)}" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">`
-    : `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">${glyphFor(m ? m.category : '')}</svg>`;
+const glyphSvg = (cat) => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">${glyphFor(cat)}</svg>`;
+// Broken catalog photos fall back to Brave's thumbnail, then to the outline glyph.
+window.__schlepImgFail = (img) => {
+  const next = img.dataset.thumb;
+  if (next && img.src !== next) { img.src = next; img.dataset.thumb = ''; return; }
+  const span = document.createElement('span'); span.innerHTML = glyphSvg(img.dataset.cat || ''); img.replaceWith(span.firstChild);
+};
+function bagPic(bag, withCredit = false) {
+  const u = safeImg(bag.image_url), m = M.get(bag.model_id) || {};
+  if (u) return `<img src="${esc(u)}" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">`;
+  const cu = safeImg(m.image_url);
+  if (cu) return `<img class="catalog" src="${esc(cu)}" data-thumb="${esc(safeImg(m.image_thumb))}" data-cat="${esc(m.category || '')}" onerror="__schlepImgFail(this)" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">${withCredit && m.image_credit ? `<a class="credit" href="${esc(/^https?:\/\//.test(m.image_page || '') ? m.image_page : '#')}" target="_blank" rel="noopener noreferrer">${esc(t('photo: {source}', { source: m.image_credit }))}</a>` : ''}`;
+  return glyphSvg(m.category || '');
 }
 const avatar = (s) => { const u = safeImg(s.avatar_url); return `<div class="avatar">${u ? `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer">` : esc((s.handle || '?')[0].toUpperCase())}</div>`; };
 function voteHtml(type, id) {
@@ -315,12 +324,12 @@ function renderDrawer() {
   h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
   h += bags.length ? `<div class="trunk">${bags.map((b) => {
     const m = M.get(b.model_id), twins = world.bags.filter((x) => x.model_id === b.model_id && x.schleper_id !== s.id).length;
-    return `<div class="bag"><div class="pic">${bagPic(b)}</div><div><div class="title bagname">${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
+    return `<div class="bag"><div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
       <div class="mono bagstats">${(() => { const st = bagStats(b); return `${fmtKm(st.km)} km · ${st.pts} ${esc(t('pts'))}${st.repairs ? ' · ' + esc(plural(st.repairs, '{n} repair', '{n} repairs')) : ''}`; })()}</div>
       ${placesOf(b).length ? `<div class="places">${placesOf(b).map((p) => `<span class="pchip" title="${esc(p.label)}">${placeChip(p)}</span>`).join('')}</div>` : ''}
       ${b.notes ? `<div class="dim">${tx('bag', b.id, 'notes', b.notes, s.id)}</div>` : ''}
       <div class="foot">${voteHtml('bag', b.id)}${twins ? `<button class="chip" data-act="filter" data-t="model" data-v="${esc(b.model_id)}">${esc(plural(twins, '{n} bag twin', '{n} bag twins'))}</button>` : ''}</div>
-      ${mine ? `<div class="foot"><button class="small" data-act="edit-bag" data-id="${esc(b.id)}">+ ${esc(t('places'))}</button>${cfg().repairs ? `<button class="small" data-act="add-repair" data-id="${esc(b.id)}">+ ${esc(t('repair'))}</button>` : ''}<button class="small" data-act="tag-model" data-id="${esc(b.model_id)}">+ ${esc(t('tag'))}</button><button class="small" data-act="delete-bag" data-id="${esc(b.id)}" aria-label="${esc(t('Remove'))}">✕</button></div>` : ''}</div>`;
+      ${mine ? `<div class="foot"><button class="small" data-act="edit-bag" data-id="${esc(b.id)}">+ ${esc(t('places'))}</button>${cfg().repairs ? `<button class="small" data-act="add-repair" data-id="${esc(b.id)}">+ ${esc(t('repair'))}</button>` : ''}${!b.image_url && m && !m.image_url && !m.sample && cfg().product_photos && !DEMO ? `<button class="small" data-act="find-photo" data-id="${esc(b.id)}">+ ${esc(t('photo'))}</button>` : ''}<button class="small" data-act="tag-model" data-id="${esc(b.model_id)}">+ ${esc(t('tag'))}</button><button class="small" data-act="delete-bag" data-id="${esc(b.id)}" aria-label="${esc(t('Remove'))}">✕</button></div>` : ''}</div>`;
   }).join('')}</div>` : `<div class="dim">${esc(mine ? t('Your trunk is empty. Add the bag you travel with most.') : t('Nothing in this trunk yet.'))}</div>`;
   h += `</div>`;
 
@@ -581,6 +590,47 @@ function placesField(host, initial = []) {
   });
 }
 
+// Shows up to 6 product photos found for a brand + model; tap one to use it, or skip.
+function photoChooser(host) {
+  let picked = null, lastKey = '', busy = false;
+  host.innerHTML = '';
+  const run = async (brand, model) => {
+    const key = (brand + '|' + model).toLowerCase();
+    if (!brand || !model || key === lastKey || busy) return;
+    lastKey = key; busy = true; picked = null;
+    host.hidden = false;
+    host.innerHTML = `<div class="note">${esc(t('Finding a product photo…'))}</div>`;
+    try {
+      const photos = await findBagPhotos(brand, model);
+      if (!photos || !photos.length) { host.innerHTML = `<div class="note">${esc(t('No product photos found. Your own photo works best anyway.'))}</div>`; return; }
+      host.innerHTML = `<div class="note">${esc(t('No photo of your own? Pick the product shot that matches your bag. It’s linked from its source, with credit.'))}</div>
+        <div class="photo-grid">${photos.map((p, i) => `<button type="button" class="photo-opt" data-i="${i}" title="${esc(p.title || p.credit)}"><img src="${esc(p.thumb)}" alt="${esc(p.title || '')}" referrerpolicy="no-referrer"><span class="mono">${esc(p.credit)}</span></button>`).join('')}
+        <button type="button" class="photo-opt none" data-i="-1">${esc(t('None of these'))}</button></div>`;
+      host.querySelectorAll('.photo-opt').forEach((b) => b.addEventListener('click', () => {
+        host.querySelectorAll('.photo-opt').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        picked = +b.dataset.i >= 0 ? photos[+b.dataset.i] : null;
+      }));
+    } catch (e) { host.innerHTML = `<div class="note">${esc(e.message)}</div>`; lastKey = ''; }
+    finally { busy = false; }
+  };
+  return { run, get pick() { return picked; }, reset() { lastKey = ''; picked = null; host.innerHTML = ''; host.hidden = true; } };
+}
+function openPhotoPicker(bagId) {
+  const bag = G.get(bagId), m = bag && M.get(bag.model_id), b = m && B.get(m.brand_id);
+  if (!bag || !m || !b) return;
+  const form = openForm(`<h2>${esc(t('Find a product photo'))}</h2><div class="mono bagname">${esc(bagName(bag))}</div>
+    <p class="note">${esc(t('The photo you pick becomes the catalog photo for every {model} without its own picture.', { model: m.name }))}</p>
+    <div id="photo-chooser"></div>`,
+  async () => {
+    if (!chooser.pick) return t('Pick a photo, or cancel');
+    await call('setModelPhoto', { model_id: m.id, photo_pick: chooser.pick });
+    render(); toast(t('Catalog photo set'));
+  });
+  const chooser = photoChooser($('#photo-chooser', form));
+  chooser.run(b.name, m.name);
+}
+
 function openBagForm() {
   if (!needMe()) return;
   let photo = null, busy = false;
@@ -594,6 +644,7 @@ function openBagForm() {
     <label>${esc(t('Nickname (optional)'))}<input name="nickname" maxlength="40" placeholder="${esc(t('Old Faithful'))}"></label>
     <label>${esc(t('Places it’s been'))}<div id="places-field"></div></label>
     <label>${esc(t('Photo'))}<input name="photo" type="file" accept="image/*"></label>
+    <div id="photo-chooser" class="photo-chooser" hidden></div>
     <div class="checks"><label><input type="checkbox" name="cut" checked> ${esc(t('Clean up the background'))}</label></div>
     <div class="preview"><span class="note" id="photo-status">${esc(t('No photo yet. A plain backdrop gives the cleanest cutout.'))}</span></div>`,
   async (f) => {
@@ -601,10 +652,11 @@ function openBagForm() {
     if (busy) return t('Still preparing the photo');
     // Pixel-build the bag while it saves: its photo, or its category's outline.
     const dlg = $('#modal'), category = matched ? matched.category : f.category.value;
-    const anim = startPixelSave(dlg, { image: photo, glyph: glyphFor(category), label: t('PACKING') });
+    const anim = startPixelSave(dlg, { image: photo || (chooser.pick && chooser.pick.thumb) || null, glyph: glyphFor(category), label: t('PACKING') });
     dlg.dataset.saving = '1';
     try {
-      await call('addBag', { brand_name: f.brand.value, model_name: f.model.value, category: f.category.value, style_tags: tags.values.join(','), nickname: f.nickname.value, image_data: photo || '', places: JSON.stringify(places.values) });
+      await call('addBag', { brand_name: f.brand.value, model_name: f.model.value, category: f.category.value, style_tags: tags.values.join(','), nickname: f.nickname.value, image_data: photo || '', places: JSON.stringify(places.values),
+        photo_pick: !photo && chooser.pick ? chooser.pick : null });
       await anim.finish();
     } catch (e) { anim.fail(); throw e; }
     finally { delete dlg.dataset.saving; }
@@ -623,6 +675,19 @@ function openBagForm() {
     known.innerHTML = m ? `${esc(t('In the catalog'))}: ${esc(catName(m.category))}${m.style_tags ? ' · ' + tagsOfModel(m).map((x) => '#' + esc(x)).join(' ') + ` <span class="dim">(${esc(t('add more below'))})</span>` : ''}` : typed ? esc(t('New to the catalog. You are adding it for every schleper.')) : '';
   };
   form.brand.addEventListener('input', find); form.model.addEventListener('input', find); find();
+  // Product photo search: once brand and model are filled in, if the catalog has no photo yet.
+  const chooser = photoChooser($('#photo-chooser', form));
+  let searchTimer = null;
+  const maybeSearch = () => {
+    clearTimeout(searchTimer);
+    if (photo || DEMO || !cfg().product_photos) return;
+    const bn = form.brand.value.trim(), mn = form.model.value.trim();
+    if (!bn || !mn) return;
+    if (matched && safeImg(matched.image_url)) { chooser.reset(); const box = $('#photo-chooser', form); box.hidden = false; box.innerHTML = `<div class="catalog-has"><img src="${esc(matched.image_url)}" data-thumb="${esc(safeImg(matched.image_thumb))}" onerror="__schlepImgFail(this)" alt="" referrerpolicy="no-referrer"><span class="note">${esc(t('The catalog already has a photo of this model. It shows unless you add your own.'))}</span></div>`; return; }
+    searchTimer = setTimeout(() => chooser.run(bn, mn), 700);
+  };
+  form.brand.addEventListener('input', maybeSearch); form.model.addEventListener('input', maybeSearch);
+  form.model.addEventListener('change', maybeSearch);
   const prep = async () => {
     const file = form.photo.files[0], box = $('.preview', form); if (!file) return;
     busy = true; box.innerHTML = `<span class="note" id="photo-status">${esc(t('Looks great, sprucing it up a bit…'))}</span>`;
@@ -634,6 +699,7 @@ function openBagForm() {
     } catch (e) { photo = null; box.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
     busy = false;
   };
+  form.photo.addEventListener('change', () => { if (form.photo.files[0]) chooser.reset(); });
   form.photo.addEventListener('change', prep); form.cut.addEventListener('change', prep);
 }
 
@@ -848,6 +914,7 @@ document.addEventListener('click', async (e) => {
     case 'add-bag': openBagForm(); break;
     case 'edit-bag': openEditBagForm(d.id); break;
     case 'add-repair': openRepairForm(d.id); break;
+    case 'find-photo': openPhotoPicker(d.id); break;
     case 'delete-repair': if (confirm(t('Delete this repair log?'))) act('deleteRepair', { id: d.id }, t('Repair deleted')); break;
     case 'add-schlep': openSchlepForm(); break;
     case 'add-moment': e.stopPropagation(); openMomentForm(d.id); break;

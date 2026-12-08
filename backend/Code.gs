@@ -16,7 +16,7 @@ const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const COLS = {
   Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at', 'lang', 'home_cc'],
   Brands: ['id', 'name', 'created_by', 'created_at'],
-  Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at'],
+  Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at', 'image_url', 'image_thumb', 'image_page', 'image_credit'],
   Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places'],
   Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at', 'stops'],
   Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at', 'proof', 'proof_cc', 'pin_cc', 'points'],
@@ -124,7 +124,7 @@ function world_(meId, signedIn) {
 }
 
 /* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
-const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true,
+const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
   pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: '', announcement: '' };
 let cfg_ = null;
 function config_() {
@@ -243,8 +243,13 @@ function handle_(req) {
         let brand = rows_('Brands').filter(function (b) { return b.name.toLowerCase() === bn.toLowerCase(); })[0];
         if (!brand) { brand = { id: uid_('br'), name: bn, created_by: me.id, created_at: now_() }; append_('Brands', brand); }
         let model = rows_('Models').filter(function (m) { return m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase(); })[0];
-        if (!model) { model = { id: uid_('md'), brand_id: brand.id, name: mn, category: str_(p.category, 30) || 'other', style_tags: tags_(p.style_tags), created_by: me.id, created_at: now_() }; append_('Models', model); }
+        if (!model) {
+          model = { id: uid_('md'), brand_id: brand.id, name: mn, category: str_(p.category, 30) || 'other', style_tags: tags_(p.style_tags), created_by: me.id, created_at: now_() };
+          Object.assign(model, photoFields_(p.photo_pick, me.id, bn, mn) || {}); // a new model takes its photo before it's written
+          append_('Models', model);
+        }
         else if (tags_(p.style_tags)) { const merged = tags_(model.style_tags + ',' + p.style_tags); if (merged !== model.style_tags) { model.style_tags = merged; update_('Models', model); } }
+        if (p.photo_pick && model._row) setModelPhoto_(model, p.photo_pick, me.id, bn, mn);
         const id = uid_('bag'), img = saveImage_(p.image_data, id);
         append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_(), places: places_(p.places) });
         break;
@@ -264,6 +269,18 @@ function handle_(req) {
           rows_('Repairs').filter(function (r) { return r.bag_id === bag.id; }).forEach(function (r) { trashImage_(r.image_file_id); });
           remove_('Repairs', function (r) { return r.bag_id === bag.id; });
         }
+        break;
+      }
+      case 'findBagPhotos': {
+        const r = findBagPhotos_(str_(p.brand, 60), str_(p.model, 80), me.id);
+        if (r.error) return fail(r.error);
+        return { ok: true, photos: r.photos };
+      }
+      case 'setModelPhoto': {
+        const model = rows_('Models').filter(function (m) { return m.id === p.model_id; })[0];
+        if (!model) return fail('Unknown model');
+        const brand = rows_('Brands').filter(function (b) { return b.id === model.brand_id; })[0] || { name: '' };
+        if (!setModelPhoto_(model, p.photo_pick, me.id, brand.name, model.name)) return fail('Pick one of the photos that were found');
         break;
       }
       case 'tagModel': {
@@ -356,6 +373,57 @@ function handle_(req) {
   } finally { lock.releaseLock(); }
 }
 const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+
+/* ---------- product photos for bags without one (Brave Search image API) ---------- */
+// Script property BRAVE_API_KEY. Photos stay on their original site: the catalog stores the
+// image's address, Brave's thumbnail as a fallback, and the page it came from for the credit.
+function findBagPhotos_(brand, model, meId) {
+  if (!config_().settings.product_photos) return { error: 'Product photos are switched off right now' };
+  const key = PropertiesService.getScriptProperties().getProperty('BRAVE_API_KEY');
+  if (!key) return { error: 'Photo search isn’t set up yet' };
+  if (!brand || !model) return { error: 'Brand and model are required' };
+  const q = brand + ' ' + model + ' bag product photo white background';
+  const cache = CacheService.getScriptCache(), ck = 'img_' + hash_(q.toLowerCase());
+  let photos = null;
+  const hit = cache.get(ck);
+  if (hit) photos = JSON.parse(hit);
+  else {
+    const res = UrlFetchApp.fetch('https://api.search.brave.com/res/v1/images/search?count=20&safesearch=strict&search_lang=en&q=' + encodeURIComponent(q),
+      { headers: { 'X-Subscription-Token': key, Accept: 'application/json' }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) return { error: 'Photo search is unavailable right now (' + res.getResponseCode() + ')' };
+    const data = JSON.parse(res.getContentText());
+    photos = (data.results || []).map(function (r) {
+      const url = r.properties && r.properties.url, thumb = r.thumbnail && r.thumbnail.src;
+      if (!/^https:\/\//.test(url || '') || !/^https:\/\//.test(thumb || '')) return null;
+      return { url: url, thumb: thumb, page: /^https?:\/\//.test(r.url || '') ? r.url : '', credit: str_(r.source || (r.meta_url && r.meta_url.netloc) || '', 60), title: str_(r.title, 120),
+        w: (r.properties && r.properties.width) || 0, h: (r.properties && r.properties.height) || 0 };
+    }).filter(Boolean)
+      // squarer, larger product shots first
+      .sort(function (a, b) { const s = function (x) { return (x.w && x.h ? -Math.abs(Math.log(x.w / x.h)) : -0.5) + (x.w >= 600 ? 0.3 : 0); }; return s(b) - s(a); })
+      .slice(0, 6);
+    cache.put(ck, JSON.stringify(photos), 21600);
+  }
+  // Remember what this schleper was shown, so only those photos can be picked.
+  cache.put('shown_' + meId + '_' + hash_((brand + '|' + model).toLowerCase()), JSON.stringify(photos.map(function (x) { return x.url; })), 3600);
+  return { photos: photos };
+}
+// Only a photo this schleper was just shown counts. Returns the model's photo fields, or null.
+function photoFields_(pick, meId, brand, modelName) {
+  if (!pick || !pick.url) return null;
+  const shown = CacheService.getScriptCache().get('shown_' + meId + '_' + hash_((brand + '|' + modelName).toLowerCase()));
+  if (!shown || JSON.parse(shown).indexOf(pick.url) < 0) return null;
+  return { image_url: str_(pick.url, 500), image_thumb: /^https:\/\//.test(pick.thumb || '') ? str_(pick.thumb, 500) : '',
+    image_page: /^https?:\/\//.test(pick.page || '') ? str_(pick.page, 500) : '', image_credit: str_(pick.credit, 60) };
+}
+// First pick per existing model wins.
+function setModelPhoto_(model, pick, meId, brand, modelName) {
+  if (model.image_url) return false;
+  const f = photoFields_(pick, meId, brand, modelName);
+  if (!f) return false;
+  Object.assign(model, f);
+  update_('Models', model);
+  return true;
+}
 
 /** "Places it's been": up to 40 countries or cities, stored as JSON [{label, cc, lat, lng}]. */
 function places_(v) {
