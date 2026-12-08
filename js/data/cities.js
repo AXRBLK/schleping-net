@@ -1,3 +1,5 @@
+import { ccFromCountry } from './locales.js';
+
 // Built-in city gazetteer: [name, country, lat, lng]. Used for offline city search
 // and as a fallback when the Google Geocoding API is not configured.
 export const CITIES = [
@@ -36,7 +38,7 @@ export const CITIES = [
   ['Ulaanbaatar','Mongolia',47.89,106.91],['Sydney','Australia',-33.87,151.21],['Melbourne','Australia',-37.81,144.96],['Perth','Australia',-31.95,115.86],
   ['Hobart','Australia',-42.88,147.33],['Auckland','New Zealand',-36.85,174.76],['Queenstown','New Zealand',-45.03,168.66],['Nadi','Fiji',-17.78,177.44],
   ['Papeete','French Polynesia',-17.54,-149.57],
-].map(([name, country, lat, lng]) => ({ name, country, lat, lng, label: `${name}, ${country}` }));
+].map(([name, country, lat, lng]) => ({ name, country, lat, lng, cc: ccFromCountry(country), label: `${name}, ${country}` }));
 
 const norm = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
 export function searchCities(q, limit = 6) {

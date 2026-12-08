@@ -52,7 +52,7 @@ export async function createMap(el, key, { onExit, onPick, exitZoom = 5 }) {
   let overlays = [], active = false, neon = '#39ff14';
   map.addListener('zoom_changed', () => { if (active && map.getZoom() < exitZoom) { const c = map.getCenter(); onExit([c.lng(), c.lat()], map.getZoom()); } });
 
-  return {
+  const api = {
     show(lngLat, zoom) { active = true; map.setOptions({ center: { lat: lngLat[1], lng: lngLat[0] }, zoom }); },
     hide() { active = false; },
     setTheme(name, neonColor) { neon = neonColor; map.setOptions({ styles: name === 'paper' ? PAPER : DARK, backgroundColor: name === 'paper' ? '#f6f5f0' : '#07090a' }); },
@@ -72,9 +72,30 @@ export async function createMap(el, key, { onExit, onPick, exitZoom = 5 }) {
         overlays.push(m);
       }
     },
+    // Businesses and landmarks ("ok's deli") via Places Text Search, biased toward `near`.
+    // Needs "Places API (New)" enabled on the key; falls back to the geocoder if it isn't.
+    async searchPlaces(q, near) {
+      try {
+        const { Place } = await google.maps.importLibrary('places');
+        const req = { textQuery: q, fields: ['displayName', 'formattedAddress', 'location', 'addressComponents'], maxResultCount: 6 };
+        if (near && isFinite(near.lat)) req.locationBias = { center: { lat: near.lat, lng: near.lng }, radius: 50000 };
+        const { places } = await Place.searchByText(req);
+        return (places || []).map((p) => {
+          const c = (p.addressComponents || []).find((x) => x.types.includes('country'));
+          return { name: p.displayName, label: `${p.displayName} · ${p.formattedAddress}`, cc: c ? c.shortText : '', lat: +p.location.lat().toFixed(5), lng: +p.location.lng().toFixed(5) };
+        });
+      } catch (e) {
+        console.warn('Places search unavailable, using geocoder:', e.message);
+        return api.geocode(q);
+      }
+    },
     async geocode(q) {
       const { results } = await geocoder.geocode({ address: q });
-      return (results || []).slice(0, 5).map((r) => ({ label: r.formatted_address, name: r.formatted_address.split(',')[0], lat: +r.geometry.location.lat().toFixed(4), lng: +r.geometry.location.lng().toFixed(4) }));
+      return (results || []).slice(0, 5).map((r) => {
+        const country = (r.address_components || []).find((c) => c.types.includes('country'));
+        return { label: r.formatted_address, name: r.formatted_address.split(',')[0], cc: country ? country.short_name : '', lat: +r.geometry.location.lat().toFixed(4), lng: +r.geometry.location.lng().toFixed(4) };
+      });
     },
   };
+  return api;
 }

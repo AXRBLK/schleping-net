@@ -13,8 +13,10 @@ Static front end (GitHub Pages, no build step) + Google Sheets/Drive backend beh
 - **Votes**: Reddit-style up/down on bags and schleps. One vote per schleper per item; the same arrow again clears it.
 - **Kindred schlepers**: similarity = 3 points per identical model, 1 per shared brand, 1 per shared style tag. Click any brand, model or tag chip to light up everyone who carries it.
 - **Follow** other schlepers. **Light and dark mode** (follows the system setting until you pick one).
+- **Languages**: a flag picker in the upper right offers 47 languages. A schleper's language defaults from their home base's country and is saved to their profile; visitors get their browser's language. App text and other schlepers' posts (titles, notes, bios, moments) are translated by Google through the Apps Script backend, with a "Translated by Google · Show original" line on every translated post. Posts already in the reader's language are left alone.
+- **Moments**: pins start with a place search (Google Places: shops, landmarks, addresses), which fills in the title. The date defaults to today.
 
-With `API_URL` empty the site runs in **demo mode**: fictional sample schlepers, changes saved only in the browser.
+**Live / Demo switch** (bottom left): Demo shows fictional sample schlepers and keeps changes in that browser only. `?demo=1` or `?demo=0` in the URL does the same. With `API_URL` empty the site is always in demo mode.
 
 ## Layout
 
@@ -32,15 +34,19 @@ Backend files already exist in Google Drive (ab@xerophytelabs.dev), folder **Sch
 `Schleping.Net Database` (spreadsheet, one tab per table, catalog pre-seeded) and `Bag Images` (uploads).
 
 1. **Google Cloud project** (console.cloud.google.com, signed in as ab@xerophytelabs.dev)
-   - Enable **Maps JavaScript API** and **Geocoding API**. Create an API key, restrict it to those two APIs and to the HTTP referrer of the site (for example `https://axrblk.github.io/*`).
+   - Enable **Maps JavaScript API**, **Geocoding API** and **Places API (New)**. Create an API key, restrict it to those three APIs and to the HTTP referrer of the site (for example `https://axrblk.github.io/*`).
    - Create an **OAuth client ID** of type *Web application*. Authorised JavaScript origins: the site origin (for example `https://axrblk.github.io`) and `http://localhost:8000` for local work.
 2. **Apps Script** (script.google.com, same account)
    - New project named `Schleping.Net API`, paste in `backend/Code.gs`.
    - Project Settings > Script properties: `GOOGLE_CLIENT_ID` = the OAuth client ID from step 1.
-   - Run `authorize` once and accept the permissions.
+   - Run `authorize` once and accept the permissions (Sheets, Drive, external requests, and Google Translate). Its log line shows a test translation.
    - Deploy > New deployment > Web app. Execute as **Me**, access **Anyone**. Copy the `/exec` URL.
 3. **`js/config.js`**: fill in `API_URL`, `GOOGLE_CLIENT_ID`, `MAPS_API_KEY`. All three are public values by design; the restrictions in step 1 are what protect them.
 4. **GitHub Pages**: Settings > Pages > Deploy from branch `main`, root.
+
+**Updating the backend** after `backend/Code.gs` changes: paste the new file into the Apps Script editor, then Deploy > Manage deployments > edit (pencil) > Version: **New version** > Deploy. The `/exec` URL stays the same. A brand-new deployment would get a new URL.
+
+The spreadsheet also has a **Translations** tab. It is a cache (key = kind|language|hash of the source text) and is safe to clear; translations are simply fetched again.
 
 Run locally with `python3 -m http.server 8000` and open http://localhost:8000.
 
@@ -50,4 +56,6 @@ Run locally with `python3 -m http.server 8000` and open http://localhost:8000.
 - **Background removal** uses `@imgly/background-removal`, which is **AGPL-3.0**. That is fine while this repo is public. If the code ever goes private, swap the library or buy a licence. First use downloads a model of tens of MB.
 - **Public data**: profiles, trunks and schleps are readable by anyone. Emails and Google account IDs stay in the sheet and are never sent to the browser.
 - **No moderation tools yet**: remove bad rows directly in the sheet.
+- **Translation quota**: Apps Script's built-in Google Translate has a daily limit. When it runs out, app text stays English and posts show untranslated until the next day. Each string is translated once and cached, so normal use stays well under it. Translation needs no sign-in, so anyone could spend that quota; the backend only translates post text that already exists in the sheet, and caps UI requests at 200 short strings.
+- **Right-to-left languages** (Arabic, Hebrew, Persian, Urdu): posts display right to left, but the app layout stays left to right.
 - **Trading bags** is not built. The follow graph and the catalog are the groundwork for it.

@@ -7,7 +7,20 @@ import { demoWorld } from './data/seed.js';
 import { slug } from './data/catalog.js';
 
 const CFG = window.SCHLEP_CONFIG || {};
-export const DEMO = !CFG.API_URL;
+// Demo mode: no backend configured, or switched on with ?demo=1 / the Live-Demo switch.
+const DEMO_KEY = 'schleping.demo.on';
+function demoWanted() {
+  const q = new URLSearchParams(location.search).get('demo');
+  if (q === '1' || q === '0') { try { localStorage.setItem(DEMO_KEY, q); } catch (e) { /* ignore */ } return q === '1'; }
+  try { return localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { return false; }
+}
+export const CAN_GO_LIVE = !!CFG.API_URL;
+export const DEMO = !CAN_GO_LIVE || demoWanted();
+export function setDemoMode(on) {
+  try { localStorage.setItem(DEMO_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ }
+  const u = new URL(location.href); u.searchParams.delete('demo');
+  location.replace(u.toString());
+}
 
 export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], scores: {}, myVotes: {}, me: null };
 let idToken = null;
@@ -27,6 +40,21 @@ export async function call(action, payload = {}) {
   const res = DEMO ? demoCall(action, payload) : await remoteCall(action, payload);
   if (!res.ok) throw new Error(res.error || 'Something went wrong');
   return adopt(res.world);
+}
+
+// Translation calls answer with their own payload, not a world snapshot.
+// Both return null in demo mode, which has no Google backend to translate with.
+export async function translateUi(lang, strings) {
+  if (DEMO) return null;
+  const r = await remoteCall('translateUi', { lang, strings });
+  if (!r.ok) throw new Error(r.error);
+  return r.translations || {};
+}
+export async function translateContent(lang, items) {
+  if (DEMO) return null;
+  const r = await remoteCall('translateContent', { lang, items });
+  if (!r.ok) throw new Error(r.error);
+  return r.results || [];
 }
 
 async function remoteCall(action, payload) {
@@ -51,6 +79,7 @@ export function resetDemo() { try { localStorage.removeItem(LS); } catch (e) { /
 export function demoSignIn() { if (!db) loadDemo(); demoMe = demoMe || 's_you'; saveDemo(); }
 export function demoSignOut() { demoMe = null; saveDemo(); }
 
+const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 10);
 const today = () => new Date().toISOString().slice(0, 10);
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
@@ -85,7 +114,13 @@ function demoCall(action, p) {
       if (!str(p.home_city, 80) || !isFinite(p.home_lat) || !isFinite(p.home_lng) || p.home_lat === '' || p.home_lat == null) return fail('Pick a home base');
       let row = db.schlepers.find((s) => s.id === demoMe);
       if (!row) { row = { id: demoMe, avatar_url: '', created_at: today() }; db.schlepers.push(row); }
-      Object.assign(row, { handle, display_name: str(p.display_name, 40) || handle, bio: str(p.bio, 200), home_city: str(p.home_city, 80), home_lat: Number(p.home_lat), home_lng: Number(p.home_lng) });
+      Object.assign(row, { handle, display_name: str(p.display_name, 40) || handle, bio: str(p.bio, 200), home_city: str(p.home_city, 80), home_lat: Number(p.home_lat), home_lng: Number(p.home_lng),
+        lang: LANG_RE.test(p.lang || '') ? p.lang : (row.lang || 'en'), home_cc: /^[A-Z]{2}$/.test(p.home_cc || '') ? p.home_cc : '' });
+      break;
+    }
+    case 'setLang': {
+      if (!LANG_RE.test(p.lang || '')) return fail('Unknown language');
+      db.schlepers.find((s) => s.id === demoMe).lang = p.lang;
       break;
     }
     case 'addBag': {

@@ -2,6 +2,7 @@
 // to the Google Sheet; it only appears when config.API_URL is empty.
 import { catalogRows, slug } from './catalog.js';
 import { cityByName } from './cities.js';
+import { defaultLangFor } from './locales.js';
 
 // handle, name, home, bio, bags [brand|model], schleps [from, to, title, start, end]
 const PEOPLE = [
@@ -49,7 +50,7 @@ export function demoWorld() {
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   PEOPLE.forEach(([handle, name, home, bio, bags, schleps], i) => {
     const c = cityByName(home), sid = 's_' + handle;
-    t.schlepers.push({ id: sid, handle, display_name: name, avatar_url: '', bio, home_city: c.label, home_lat: c.lat, home_lng: c.lng, created_at: '2026-01-0' + (1 + (i % 9)) });
+    t.schlepers.push({ id: sid, handle, display_name: name, avatar_url: '', bio, home_city: c.label, home_lat: c.lat, home_lng: c.lng, home_cc: c.cc, lang: defaultLangFor(c.cc), created_at: '2026-01-0' + (1 + (i % 9)) });
     const bagIds = bags.map((bm, j) => {
       const [b, m] = bm.split('|'), id = `bag_${handle}_${j}`;
       t.bags.push({ id, schleper_id: sid, model_id: 'md_' + slug(b) + '_' + slug(m), nickname: '', notes: '', image_url: '', created_at: '2026-01-10' });

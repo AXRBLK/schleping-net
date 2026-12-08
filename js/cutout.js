@@ -42,15 +42,15 @@ function encode(c, alpha) {
 export async function prepareBagPhoto(file, { cutout = true, onStatus = () => {} } = {}) {
   if (!/^image\//.test(file.type)) throw new Error('Choose an image file');
   if (file.size > 25 * 1024 * 1024) throw new Error('That photo is over 25 MB');
-  onStatus('Reading photo');
+  onStatus('Looks great, sprucing it up a bit…');
   const small = toCanvas(await loadBitmap(file), 1024);
   if (cutout) {
     try {
-      onStatus('Loading cutout model (first time takes a moment)');
+      onStatus('Looks great, sprucing it up a bit…');
       libPromise = libPromise || import(/* @vite-ignore */ LIB);
       const lib = await libPromise, removeBackground = lib.removeBackground || lib.default;
       const src = await new Promise((res) => small.toBlob(res, 'image/png'));
-      const out = await removeBackground(src, { progress: (key, cur, total) => { if (total) onStatus(`Cutting out background ${Math.round((cur / total) * 100)}%`); } });
+      const out = await removeBackground(src);
       const cutCanvas = trim(toCanvas(await loadBitmap(out), 720));
       return { dataUrl: encode(cutCanvas, true), cut: true };
     } catch (e) {

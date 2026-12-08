@@ -13,7 +13,7 @@ const IMAGE_FOLDER_ID = '1nEgIZNB6hZ2sYyYePi5XkkON7C66zidl';
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
 const COLS = {
-  Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at'],
+  Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at', 'lang', 'home_cc'],
   Brands: ['id', 'name', 'created_by', 'created_at'],
   Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at'],
   Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at'],
@@ -21,6 +21,7 @@ const COLS = {
   Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at'],
   Votes: ['id', 'schleper_id', 'target_type', 'target_id', 'value', 'created_at'],
   Follows: ['id', 'follower_id', 'followee_id', 'created_at'],
+  Translations: ['key', 'text', 'created_at'],
 };
 // Columns that never leave the server.
 const PRIVATE = { Schlepers: ['google_sub', 'email'], Bags: ['image_file_id'], Moments: ['image_file_id'] };
@@ -119,6 +120,9 @@ function world_(meId, signedIn) {
 
 function handle_(req) {
   const action = String(req.action || ''), p = req.payload || {};
+  // Translation needs no sign-in, so visitors get the app in their language too.
+  if (action === 'translateUi') return { ok: true, translations: translateUi_(p.lang, p.strings) };
+  if (action === 'translateContent') return { ok: true, results: translateContent_(p.lang, p.items) };
   const who = verify_(req.idToken);
   if (action === 'world') {
     const mine = who ? rows_('Schlepers').filter(function (s) { return s.google_sub === who.sub; })[0] : null;
@@ -140,9 +144,15 @@ function handle_(req) {
         if (!/^[a-z0-9_]{3,20}$/.test(handle)) return fail('Handle must be 3 to 20 letters, numbers or underscores');
         if (schlepers.some(function (s) { return s.handle === handle && s.google_sub !== who.sub; })) return fail('That handle is taken');
         if (!str_(p.home_city, 80) || !geo_(p.home_lat, p.home_lng)) return fail('Pick a home base');
-        const patch = { handle: handle, display_name: str_(p.display_name, 40) || handle, bio: str_(p.bio, 200), home_city: str_(p.home_city, 80), home_lat: Number(p.home_lat), home_lng: Number(p.home_lng) };
+        const patch = { handle: handle, display_name: str_(p.display_name, 40) || handle, bio: str_(p.bio, 200), home_city: str_(p.home_city, 80), home_lat: Number(p.home_lat), home_lng: Number(p.home_lng),
+          lang: LANG_RE.test(p.lang || '') ? p.lang : ((me && me.lang) || 'en'), home_cc: /^[A-Z]{2}$/.test(p.home_cc || '') ? p.home_cc : '' };
         if (me) { Object.assign(me, patch); update_('Schlepers', me); }
         else { me = Object.assign({ id: uid_('s'), google_sub: who.sub, email: who.email, avatar_url: who.picture, created_at: now_() }, patch); append_('Schlepers', me); }
+        break;
+      }
+      case 'setLang': {
+        if (!LANG_RE.test(p.lang || '')) return fail('Unknown language');
+        me.lang = p.lang; update_('Schlepers', me);
         break;
       }
       case 'addBag': {
@@ -220,6 +230,92 @@ function handle_(req) {
     return { ok: true, world: world_(me.id, true) };
   } finally { lock.releaseLock(); }
 }
+const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+
+/* ---------- translation (Apps Script's built-in Google Translate) ---------- */
+// Every translation is cached in the Translations tab, keyed by kind|language|hash of the
+// source text, so each string is translated once. Edited text gets a new hash.
+const hash_ = function (s) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s))).slice(0, 22); };
+const unhtml_ = function (s) { return String(s).replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); }).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'); };
+const enhtml_ = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+let trCache_ = null;
+function trLoad_() {
+  if (trCache_) return trCache_;
+  trCache_ = {};
+  rows_('Translations').forEach(function (r) { trCache_[r.key] = r.text; });
+  return trCache_;
+}
+function trSave_(rows) {
+  if (!rows.length) return;
+  const sh = sheet_('Translations');
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 3).setValues(rows.map(function (r) { return [cell_(r[0]), cell_(r[1]), now_()]; }));
+}
+function gt_(text, lang, html) {
+  return html ? LanguageApp.translate(text, '', lang, { contentType: 'html' }) : LanguageApp.translate(text, '', lang);
+}
+
+/** App text. {placeholders} are fenced off with translate="no" so Google leaves them alone. */
+function translateUi_(lang, strings) {
+  if (!LANG_RE.test(lang || '') || lang === 'en') return {};
+  strings = (Array.isArray(strings) ? strings : []).slice(0, 200).map(function (x) { return String(x).slice(0, 300); }).filter(function (x) { return x && x.indexOf('\n') < 0; });
+  const cache = trLoad_(), out = {}, miss = [], fresh = [];
+  strings.forEach(function (x) { const k = 'ui|' + lang + '|' + hash_(x); if (cache[k] != null) out[x] = cache[k]; else miss.push(x); });
+  const fence = function (x) { return enhtml_(x).replace(/\{(\w+)\}/g, '<span translate="no">{$1}</span>'); };
+  const unfence = function (h) { return unhtml_(String(h).replace(/<span[^>]*>\s*(\{\w+\})\s*<\/span>/gi, '$1').replace(/<[^>]+>/g, '')).trim(); };
+  let i = 0;
+  try {
+    while (i < miss.length) {
+      // Batch many strings into one call as <p> paragraphs; fall back to one call each if the count comes back wrong.
+      const chunk = []; let len = 0;
+      while (i < miss.length && (len < 3500 || !chunk.length)) { chunk.push(miss[i]); len += miss[i].length + 20; i++; }
+      let res = null;
+      const html = gt_(chunk.map(function (x) { return '<p>' + fence(x) + '</p>'; }).join(''), lang, true);
+      const parts = []; String(html).replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, function (m, x) { parts.push(x); return m; });
+      if (parts.length === chunk.length) res = parts.map(unfence);
+      else res = chunk.map(function (x) { return unfence(gt_(fence(x), lang, true)); });
+      chunk.forEach(function (x, j) { if (res[j]) { out[x] = res[j]; fresh.push(['ui|' + lang + '|' + hash_(x), res[j]]); } });
+    }
+  } catch (e) { /* daily quota or a Translate outage: return what we have; the rest stays English */ }
+  trSave_(fresh);
+  return out;
+}
+
+/** Schlepers' posts, looked up by id so only text already in the sheet can be translated. */
+const TR_FIELDS = { schleper: ['Schlepers', ['bio']], schlep: ['Schleps', ['title', 'notes']], moment: ['Moments', ['title', 'note']], bag: ['Bags', ['notes']] };
+function translateContent_(lang, items) {
+  if (!LANG_RE.test(lang || '')) return [];
+  items = (Array.isArray(items) ? items : []).slice(0, 40);
+  const base = function (l) { return String(l || '').split('-')[0]; };
+  const tables = {}, get = function (name) { if (!tables[name]) { tables[name] = {}; rows_(name).forEach(function (r) { tables[name][r.id] = r; }); } return tables[name]; };
+  const authorOf = function (type, row) {
+    if (type === 'schleper') return row;
+    if (type === 'moment') { const s = get('Schleps')[row.schlep_id]; return s ? get('Schlepers')[s.schleper_id] : null; }
+    return get('Schlepers')[row.schleper_id];
+  };
+  const cache = trLoad_(), fresh = [];
+  let calls = 0;
+  const results = items.map(function (it) {
+    const spec = it && TR_FIELDS[it.type];
+    if (!spec || spec[1].indexOf(it.field) < 0) return null;
+    const row = get(spec[0])[it.id];
+    const text = row && row[it.field];
+    if (!text) return null;
+    const author = authorOf(it.type, row);
+    if (author && author.lang && base(author.lang) === base(lang)) return { text: text, same: true };
+    const k = 'c|' + lang + '|' + hash_(text);
+    let tr = cache[k];
+    if (tr == null) {
+      if (calls >= 25) return null; // keep each request quick; the client asks again later
+      try { tr = String(gt_(text, lang, false)); calls++; } catch (e) { return null; }
+      cache[k] = tr; fresh.push([k, tr]);
+    }
+    const norm = function (x) { return String(x).trim().toLowerCase(); };
+    return { text: tr, same: norm(tr) === norm(text) };
+  });
+  trSave_(fresh);
+  return results;
+}
+
 function date_(v) { v = str_(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
 
 /** Run once from the editor to grant Sheets, Drive and external-request permissions. */
@@ -227,5 +323,6 @@ function authorize() {
   SpreadsheetApp.openById(SHEET_ID).getName();
   DriveApp.getFolderById(IMAGE_FOLDER_ID).getName();
   UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=x', { muteHttpExceptions: true });
+  Logger.log('Translate check: ' + LanguageApp.translate('Where did your bag go?', 'en', 'es'));
   Logger.log('Authorized. Sheets: ' + Object.keys(COLS).join(', '));
 }
