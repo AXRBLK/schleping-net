@@ -34,8 +34,12 @@ export function startPixelSave(host, { image, glyph, label = 'PACKING' } = {}) {
   const ink = css.getPropertyValue('--ink').trim() || '#e8efe9';
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // Sits over the form inside the modal (not the whole app), covering whatever is scrolled into view.
   const wrap = document.createElement('div');
   wrap.className = 'pixel-save';
+  wrap.style.top = host.scrollTop + 'px';
+  wrap.style.height = host.clientHeight + 'px';
+  host.classList.add('is-saving');
   wrap.setAttribute('role', 'status');
   wrap.innerHTML = `<canvas width="${SIZE}" height="${SIZE}" aria-hidden="true"></canvas><div class="ps-label">${label} 0%</div>`;
   host.appendChild(wrap);
@@ -107,12 +111,16 @@ export function startPixelSave(host, { image, glyph, label = 'PACKING' } = {}) {
   });
 
   return {
+    // Resolves with { image, rect } (the finished picture and where it sits) for the flight home.
     async finish() {
       await ready;
       if (reduce || !cells.length) { serverDone = true; shown = cells.length; draw(); await sharpen(); }
       else { serverDone = true; await finished; }
-      wrap.remove();
+      let image = null; try { image = cv.toDataURL('image/png'); } catch (e) { image = null; }
+      const rect = cv.getBoundingClientRect();
+      wrap.remove(); host.classList.remove('is-saving');
+      return { image, rect };
     },
-    fail() { dead = true; cancelAnimationFrame(raf); wrap.remove(); },
+    fail() { dead = true; cancelAnimationFrame(raf); wrap.remove(); host.classList.remove('is-saving'); },
   };
 }

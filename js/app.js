@@ -147,7 +147,7 @@ window.__schlepImgFail = (img) => {
 };
 function bagPic(bag, withCredit = false) {
   const u = safeImg(bag.image_url), m = M.get(bag.model_id) || {};
-  if (u) return `<img src="${esc(u)}" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">`;
+  if (u) return `<img src="${esc(u)}" data-cat="${esc(m.category || '')}" onerror="__schlepImgFail(this)" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">`;
   const cu = safeImg(m.image_url);
   if (cu) return `<img class="catalog" src="${esc(cu)}" data-thumb="${esc(safeImg(m.image_thumb))}" data-cat="${esc(m.category || '')}" onerror="__schlepImgFail(this)" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">${withCredit && m.image_credit ? `<a class="credit" href="${esc(/^https?:\/\//.test(m.image_page || '') ? m.image_page : '#')}" target="_blank" rel="noopener noreferrer">${esc(t('photo: {source}', { source: m.image_credit }))}</a>` : ''}`;
   return glyphSvg(m.category || '');
@@ -327,7 +327,7 @@ function renderDrawer() {
   h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
   h += bags.length ? `<div class="trunk">${bags.map((b) => {
     const m = M.get(b.model_id), twins = world.bags.filter((x) => x.model_id === b.model_id && x.schleper_id !== s.id).length;
-    return `<div class="bag"><div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
+    return `<div class="bag" data-bag="${esc(b.id)}"><div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
       <div class="mono bagstats">${(() => { const st = bagStats(b); return `${fmtKm(st.km)} km · ${st.pts} ${esc(t('pts'))}${st.repairs ? ' · ' + esc(plural(st.repairs, '{n} repair', '{n} repairs')) : ''}`; })()}</div>
       ${placesOf(b).length ? `<div class="places">${placesOf(b).map((p) => `<span class="pchip" title="${esc(p.label)}">${placeChip(p)}</span>`).join('')}</div>` : ''}
       ${b.notes ? `<div class="dim">${tx('bag', b.id, 'notes', b.notes, s.id)}</div>` : ''}
@@ -456,7 +456,8 @@ function openForm(html, onSubmit) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); err.textContent = '';
     const btn = $('button[type=submit]', form); btn.disabled = true;
-    try { const msg = await onSubmit(form); if (msg) { err.textContent = msg; } else dlg.close(); }
+    // Only close if this form is still the one showing (a save animation may have moved on already).
+    try { const msg = await onSubmit(form); if (msg) { err.textContent = msg; } else if (dlg.open && dlg.contains(form)) dlg.close(); }
     catch (ex) { err.textContent = ex.message; }
     btn.disabled = false;
   });
@@ -657,13 +658,20 @@ function openBagForm() {
     const dlg = $('#modal'), category = matched ? matched.category : f.category.value;
     const anim = startPixelSave(dlg, { image: photo || (chooser.pick && chooser.pick.thumb) || null, glyph: glyphFor(category), label: t('PACKING') });
     dlg.dataset.saving = '1';
+    const before = new Set(world.bags.map((x) => x.id));
+    let shot;
     try {
       await call('addBag', { brand_name: f.brand.value, model_name: f.model.value, category: f.category.value, style_tags: tags.values.join(','), nickname: f.nickname.value, image_data: photo || '', places: JSON.stringify(places.values),
         photo_pick: !photo && chooser.pick ? chooser.pick : null });
-      await anim.finish();
+      shot = await anim.finish();
     } catch (e) { anim.fail(); throw e; }
     finally { delete dlg.dataset.saving; }
-    select(world.me); toast(t('Bag saved to your trunk'));
+    const made = world.bags.find((x) => !before.has(x.id));
+    dlg.close();
+    await flyHome(shot);
+    select(world.me);
+    flashBag(made && made.id);
+    toast(t('Bag saved to your trunk'));
   });
   const known = $('#known', form), nm = $('#newmodel', form);
   let matched = null;
@@ -707,6 +715,41 @@ function openBagForm() {
   };
   form.photo.addEventListener('change', () => { if (form.photo.files[0]) chooser.reset(); });
   form.photo.addEventListener('change', prep); form.cut.addEventListener('change', prep);
+}
+
+// After a save: the finished bag shrinks in a straight line onto your home on the globe.
+async function flyHome(shot) {
+  const m = me();
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const target = m && !state.flat ? globe.project([m.home_lng, m.home_lat]) : null;
+  if (!shot || !shot.image || !target || reduce) return;
+  const r = shot.rect, ghost = document.createElement('img');
+  ghost.src = shot.image; ghost.className = 'fly-ghost'; ghost.alt = '';
+  Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.appendChild(ghost);
+  const dx = target[0] - (r.left + r.width / 2), dy = target[1] - (r.top + r.height / 2);
+  const flight = ghost.animate([
+    { transform: 'translate(0,0) scale(1)', opacity: 1 },
+    { transform: `translate(${dx}px, ${dy}px) scale(0.04)`, opacity: 0.9 },
+  ], { duration: 800, easing: 'linear', fill: 'forwards' });
+  await flight.finished.catch(() => {});
+  ghost.remove();
+  // a quick ring where it landed
+  const ring = document.createElement('div');
+  ring.className = 'land-ring'; Object.assign(ring.style, { left: target[0] + 'px', top: target[1] + 'px' });
+  document.body.appendChild(ring);
+  setTimeout(() => ring.remove(), 900);
+}
+// Briefly light up a bag's card in the trunk.
+function flashBag(bagId) {
+  if (!bagId) return;
+  requestAnimationFrame(() => {
+    const card = document.querySelector(`#drawer .bag[data-bag="${CSS.escape(bagId)}"]`);
+    if (!card) return;
+    card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    card.classList.add('flash');
+    setTimeout(() => card.classList.remove('flash'), 1800);
+  });
 }
 
 function openEditBagForm(bagId) {

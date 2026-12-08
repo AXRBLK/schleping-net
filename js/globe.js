@@ -181,6 +181,13 @@ export function createGlobe(canvas, opts = {}) {
       const want = far > 1.25 ? baseK : Math.min(baseK * 3.2, (Math.min(W, H) * 0.36) / Math.max(Math.sin(far), 0.12));
       api.flyTo(isFinite(c[0]) ? c : lngLats[0], Math.max(baseK, want));
     },
+    // Page coordinates of a [lng, lat] point, or null if it's on the far side of the globe.
+    project(lngLat) {
+      if (!visible(lngLat[0], lngLat[1])) return null;
+      projection.translate([W / 2, H / 2]).scale(k).rotate([rot[0], rot[1], 0]);
+      const xy = projection(lngLat), r = canvas.getBoundingClientRect();
+      return xy ? [r.left + xy[0], r.top + xy[1]] : null;
+    },
     get baseScale() { return baseK; },
     get scale() { return k; },
     center,
