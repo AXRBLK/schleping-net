@@ -124,7 +124,7 @@ function world_(meId, signedIn) {
 }
 
 /* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
-const DEFAULTS = { demo_mode: false, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true,
+const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true,
   pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: '', announcement: '' };
 let cfg_ = null;
 function config_() {

@@ -15,7 +15,10 @@ function demoWanted() {
   try { return localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { return false; }
 }
 export const CAN_GO_LIVE = !!CFG.API_URL;
-export const DEMO = !CAN_GO_LIVE || demoWanted();
+export let DEMO = !CAN_GO_LIVE || demoWanted();
+// Used when the live backend can't be reached: show the built-in sample world for this visit.
+export let DEMO_FALLBACK = false;
+export function fallbackToDemo() { DEMO = true; DEMO_FALLBACK = true; }
 export function setDemoMode(on) {
   try { localStorage.setItem(DEMO_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ }
   const u = new URL(location.href); u.searchParams.delete('demo');
@@ -23,7 +26,7 @@ export function setDemoMode(on) {
 }
 
 // Mirrors the Settings and Levels tabs of the config sheet; the live backend sends the real values.
-export const DEFAULT_CONFIG = { demo_mode: false, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true,
+export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true,
   pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: 'The whole world of schlepping', announcement: '',
   levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 25 }, { name: 'Wanderer', min: 75 }, { name: 'Voyager', min: 200 }, { name: 'Nomad', min: 500 }, { name: 'Globetrotter', min: 1200 }, { name: 'Legend of the Trunk', min: 3000 }] };
 export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };

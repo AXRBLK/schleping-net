@@ -1,5 +1,5 @@
 /* global d3, google */
-import { world, call, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, setToken, hasToken, demoSignIn, demoSignOut, resetDemo } from './api.js';
+import { world, call, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, fallbackToDemo, setToken, hasToken, demoSignIn, demoSignOut, resetDemo } from './api.js';
 import { createGlobe, zoomForScale } from './globe.js';
 import { createMap } from './map.js';
 import { prepareBagPhoto } from './cutout.js';
@@ -838,7 +838,12 @@ async function boot() {
   index(); renderTop();
   if (!DEMO) { try { const tok = sessionStorage.getItem('schlep.t'); if (tok) setToken(tok); } catch (e) { /* ignore */ } }
   try { await call('world'); }
-  catch (e) { if (hasToken()) { setToken(null); try { sessionStorage.removeItem('schlep.t'); await call('world'); } catch (e2) { toast(e2.message); } } else toast(t('Could not reach the Schleping.Net backend') + ': ' + e.message); }
+  catch (e) {
+    let ok = false;
+    if (hasToken()) { setToken(null); try { sessionStorage.removeItem('schlep.t'); await call('world'); ok = true; } catch (e2) { /* fall through */ } }
+    // Backend unreachable: default to the built-in demo world instead of an empty globe.
+    if (!ok) { fallbackToDemo(); await call('world'); toast(t('Couldn’t reach Schleping.Net, so you’re seeing the demo world.')); }
+  }
   state.signedIn = !!world.signedIn;
   adoptProfileLang();
   render();

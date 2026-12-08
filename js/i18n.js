@@ -12,7 +12,7 @@ const store = (l) => 'schlep.ui.' + l;
 const holes = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
 
 export const getLang = () => lang;
-export const translationOn = () => !offline;
+export const translationOn = () => !offline && !DEMO;
 export const onTranslated = (fn) => { listener = fn; };
 
 export function setUiLang(l) {
