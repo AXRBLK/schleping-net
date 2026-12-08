@@ -11,7 +11,7 @@ import { searchCities, CITIES, airportCode } from './data/cities.js';
 import { slug } from './data/catalog.js';
 import { CATEGORIES } from './data/catalog.js';
 import { LANGS, langInfo, flagFor, flagImg, fromBrowser, browserRegion, ccFromPlace, ccFromCountry, defaultLangFor, COUNTRIES } from './data/locales.js';
-import { t, plural, getLang, setUiLang, onTranslated, contentFor, translationOn } from './i18n.js';
+import { t, plural, getLang, setUiLang, onTranslated, onTranslating, contentFor, translationOn } from './i18n.js';
 
 const CFG = window.SCHLEP_CONFIG || {};
 const ENTER_FLAT = 5.6, EXIT_FLAT = 5.0;
@@ -123,6 +123,8 @@ const ICONS = {
   cafe: ICO('<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5c0 1 1 1.5 1 2.5M12 3.5c0 1 1 1.5 1 2.5"/>'),
   fun: ICO('<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'),
   store: ICO('<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 11z"/><path d="M5.5 13v7h13v-7"/><path d="M10 20v-4h4v4"/>'),
+  sun: ICO('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>'),
+  moon: ICO('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
   help: ICO('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/>'),
 };
 const KIND = { shop: { label: 'Bag & gear shop', icon: ICONS.shop }, repair: { label: 'Repair shop', icon: ICONS.repair }, storage: { label: 'Luggage storage', icon: ICONS.storage } };
@@ -316,6 +318,18 @@ function applyScheme(force) {
   setFavicon();
 }
 // The tab icon follows the scheme: the bag in the logo colour on the scheme's background.
+// Language loader: while UI text is being translated, a bar sweeps across the top of the page and
+// a "Translating…" pill sits under the language button. It waits 150 ms so cached languages don't flash.
+let busyTimer = null;
+onTranslating((busy) => {
+  clearTimeout(busyTimer);
+  if (busy) busyTimer = setTimeout(() => {
+    document.documentElement.classList.add('translating');
+    const info = langInfo(getLang());
+    $('#lang-busy').textContent = t('Translating to {lang}', { lang: info.name });
+  }, 150);
+  else document.documentElement.classList.remove('translating');
+});
 function setFavicon() {
   const cs = getComputedStyle(document.documentElement), c = cs.getPropertyValue('--c-logo').trim() || '#b26bff';
   const bg = { tron: '#07090a', flight: '#0b1020', canopy: '#12100c' }[document.documentElement.dataset.scheme] || '#07090a';
@@ -338,7 +352,8 @@ function renderTop() {
   if (m) a.push(`<button class="primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button class="primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button><button data-act="my-trunk">${esc(t('My trunk'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else if (state.signedIn) a.push(`<button class="primary" data-act="edit-profile">${esc(t('Set your home base'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else a.push(`<button class="primary" data-act="sign-in">${esc(LOCAL ? t('Try it as a schleper') : t('Sign in'))}</button>`);
-  a.push(`<button data-act="theme" title="${esc(t('Switch between light and dark mode'))}">${state.theme === 'night' ? '☀ ' + esc(t('Light')) : '☾ ' + esc(t('Dark'))}</button>`);
+  const toLight = state.theme === 'night', themeLabel = toLight ? t('Switch to light mode') : t('Switch to dark mode');
+  a.push(`<button class="icon-btn" data-act="theme" title="${esc(themeLabel)}" aria-label="${esc(themeLabel)}">${toLight ? ICONS.sun : ICONS.moon}</button>`);
   if (cfg().translation) a.push(langButton());
   $('#actions').innerHTML = a.join('');
   $('#q').placeholder = t('Find a schleper, brand, bag, tag or city');
@@ -856,7 +871,6 @@ function openBagForm() {
     <label>${esc(t('Places it’s been'))}<div id="places-field"></div></label>
     <label>${esc(t('Photo'))}<input name="photo" type="file" accept="image/*"></label>
     <div id="photo-chooser" class="photo-chooser" hidden></div>
-    <div class="checks"><label><input type="checkbox" name="cut" checked> ${esc(t('Clean up the background'))}</label></div>
     <div class="preview"><span class="note" id="photo-status">${esc(t('No photo yet. A plain backdrop gives the cleanest cutout.'))}</span></div>
     ${visibilityField(false, 'bag')}`,
   async (f) => {
@@ -912,9 +926,9 @@ function openBagForm() {
     busy = true; box.innerHTML = `<span class="note" id="photo-status">${esc(t('Looks great, sprucing it up a bit…'))}</span>`;
     // Scan-line progress over their own photo while the background is cleaned up: 4 passes, 25% each.
     const status = $('#photo-status', form), line = t('Looks great, sprucing it up a bit…');
-    const loop = form.cut.checked ? startScanLoop(box, file, (pct) => { status.textContent = `${line} ${pct}%`; }) : null;
+    const loop = startScanLoop(box, file, (pct) => { status.textContent = `${line} ${pct}%`; }); // every photo gets cleaned up
     try {
-      const r = await prepareBagPhoto(file, { cutout: form.cut.checked, onProgress: (p) => loop && loop.setProgress(p) });
+      const r = await prepareBagPhoto(file, { cutout: true, model: cfg().cutout_model, bgMatch: cfg().cutout_bg_match, edge: cfg().cutout_edge, onProgress: (p) => loop && loop.setProgress(p) });
       if (loop) await loop.finish();
       photo = r.dataUrl;
       box.innerHTML = `<img src="${r.dataUrl}" alt="${esc(t('Bag photo preview'))}">${r.error ? `<span class="note">${esc(t('Using your photo as it is.'))}</span>` : ''}`;
@@ -922,7 +936,7 @@ function openBagForm() {
     busy = false;
   };
   form.photo.addEventListener('change', () => { if (form.photo.files[0]) chooser.reset(); });
-  form.photo.addEventListener('change', prep); form.cut.addEventListener('change', prep);
+  form.photo.addEventListener('change', prep);
 }
 
 // After a save: the finished bag shrinks in a straight line onto your home on the globe.

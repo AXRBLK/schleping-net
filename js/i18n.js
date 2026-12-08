@@ -14,6 +14,10 @@ const holes = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
 export const getLang = () => lang;
 export const translationOn = () => !offline;
 export const onTranslated = (fn) => { listener = fn; };
+// Busy signal for the loader: true while interface text for the chosen language is on its way.
+let busyFn = () => {}, inflight = 0;
+export const onTranslating = (fn) => { busyFn = fn; };
+const busy = (d) => { inflight = Math.max(0, inflight + d); busyFn(inflight > 0); };
 
 export function setUiLang(l) {
   if (l === lang && Object.keys(table).length) return;
@@ -41,13 +45,16 @@ async function flush() {
   if (!want.length) return;
   want.forEach((s) => tried.add(s));
   let got = false;
-  for (let i = 0; i < want.length; i += 150) {
-    let res = null;
-    try { res = await translateUi(l, want.slice(i, i + 150)); } catch (e) { res = null; }
-    if (res === null) { offline = true; break; }
-    if (l !== lang) return;
-    Object.assign(table, res); got = true;
-  }
+  busy(1);
+  try {
+    for (let i = 0; i < want.length; i += 150) {
+      let res = null;
+      try { res = await translateUi(l, want.slice(i, i + 150)); } catch (e) { res = null; }
+      if (res === null) { offline = true; break; }
+      if (l !== lang) return;
+      Object.assign(table, res); got = true;
+    }
+  } finally { busy(-1); }
   if (!got) return;
   try { localStorage.setItem(store(l), JSON.stringify(table)); } catch (e) { /* storage full or blocked */ }
   listener();

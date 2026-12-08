@@ -143,7 +143,7 @@ function world_(meId, signedIn) {
 
 /* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
 const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  scheme: 'tron', tagline: '', announcement: '' };
+  scheme: 'tron', tagline: '', announcement: '', cutout_model: 'isnet', cutout_bg_match: 22, cutout_edge: 40 };
 const SCHEMES = ['tron', 'flight', 'canopy'];
 const OUTPOST_KINDS = ['shop', 'repair', 'storage'];
 const PIN_CATEGORIES = ['restaurant', 'cafe', 'fun', 'store'];
