@@ -289,3 +289,6 @@ label.date-only input { max-width: 220px; }
 /* ---------- scan-line loop while a photo is cleaned up ---------- */
 .preview { gap: 10px; }
 .scan-loop { width: 216px; height: 216px; image-rendering: pixelated; border: 1px solid var(--line); background: repeating-conic-gradient(var(--checker) 0 25%, transparent 0 50%) 0 0 / 24px 24px; }
+/* brand / model fields: smaller, lighter, wider-spaced caps */
+input.caps { font-size: 12px; font-weight: 300; letter-spacing: .14em; }
+input.caps::placeholder { font-weight: 300; letter-spacing: .14em; }
