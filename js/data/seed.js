@@ -34,6 +34,42 @@ const PEOPLE = [
     [['Seoul', 'Kyoto', 'Temples in the rain', '2026-04-06', '2026-04-11'], ['Seoul', 'Vancouver', 'Mountains and ramen', '2026-08-20', '2026-08-30']]],
   ['tote_tess', 'Tess Halloran', 'San Francisco', 'Boat and Tote, farmers market to SFO.', ['L.L.Bean|Boat and Tote', 'Away|The Carry-On', 'Topo Designs|Global Travel Bag 40L'],
     [['San Francisco', 'Oaxaca', 'Mole and mezcal', '2026-02-14', '2026-02-21'], ['San Francisco', 'Honolulu', 'Shave ice research', '2026-06-25', '2026-07-01'], ['San Francisco', 'Kyoto', 'Autumn leaves', '2026-11-10', '2026-11-20']]],
+  ['metro_mei', 'Mei Lin Chau', 'Hong Kong', 'Ferries, trams and one Synik.', ['Tom Bihn|Synik 30', 'Monos|Carry-On'],
+    [['Hong Kong', 'Hanoi', 'Pho at 6 a.m.', '2026-03-04', '2026-03-09'], ['Hong Kong', 'Sydney', 'Harbour to harbour', '2026-09-08', '2026-09-18'], ['Hong Kong', 'Chengdu', 'Pandas and peppercorns', '2026-05-14', '2026-05-19']]],
+  ['nomad_noor', 'Noor Haddad', 'Amman', 'Every border has a story.', ['Osprey|Fairview 40', "Eastpak|Padded Pak'r"],
+    [['Amman', 'Tbilisi', 'Wine country', '2026-05-02', '2026-05-10'], ['Amman', 'Cairo', 'Pyramids at dawn', '2026-02-18', '2026-02-23'], ['Amman', 'Muscat', 'Wadis and dhows', '2026-11-12', '2026-11-19']]],
+  ['brief_bo', 'Bo Andersen', 'Copenhagen', 'Bikes, briefcases and Baltic ferries.', ['Porter-Yoshida & Co.|Tanker 2Way Briefcase', 'Herschel|Novel Duffle'],
+    [['Copenhagen', 'Berlin', 'Night train south', '2026-04-10', '2026-04-13'], ['Copenhagen', 'Helsinki', 'Sauna circuit', '2026-01-28', '2026-02-02'], ['Copenhagen', 'New York', 'Design week, NYC', '2026-05-15', '2026-05-22']]],
+  ['sling_sol', 'Sol Mendoza', 'Mexico City', 'Street food cartographer.', ['Cotopaxi|Allpa 35L', 'Timbuk2|Classic Messenger'],
+    [['Mexico City', 'Havana', 'Old cars, new friends', '2026-03-12', '2026-03-18'], ['Mexico City', 'Bogotá', 'Coffee country', '2026-07-02', '2026-07-12'], ['Mexico City', 'Barcelona', 'Tapas tour', '2026-10-03', '2026-10-13']]],
+  ['peak_priya', 'Priya Raman', 'Bengaluru', 'Engineer. Packs like it is a deploy.', ['Peak Design|Travel Backpack 45L', 'Able Carry|Max Backpack'],
+    [['Bengaluru', 'Kathmandu', 'Base camp-ish', '2026-04-01', '2026-04-14'], ['Bengaluru', 'Singapore', 'Conference and hawkers', '2026-08-03', '2026-08-08'], ['Bengaluru', 'Colombo', 'Train to Ella', '2026-12-01', '2026-12-09']]],
+  ['duffle_dmitri', 'Dmitri Volkov', 'Tbilisi', 'Mountains first, maps later.', ['Eagle Creek|Cargo Hauler Duffel 60L', 'Gregory|Baltoro 65'],
+    [['Tbilisi', 'Almaty', 'Tian Shan trek', '2026-07-08', '2026-07-22'], ['Tbilisi', 'Istanbul', 'Bosphorus weekend', '2026-03-20', '2026-03-23'], ['Tbilisi', 'Tashkent', 'Silk road samsa', '2026-09-15', '2026-09-24']]],
+  ['kanken_kofi', 'Kofi Mensah', 'Accra', 'Kånken in every colour.', ['Fjällräven|Kånken', 'Away|The Bigger Carry-On'],
+    [['Accra', 'Dakar', 'Coast road', '2026-02-06', '2026-02-13'], ['Accra', 'Lisbon', 'Fado nights', '2026-06-04', '2026-06-12'], ['Accra', 'Kigali', 'Gorilla permits', '2026-10-08', '2026-10-15']]],
+  ['carry_cora', 'Cora Whitlock', 'Edinburgh', 'Fringe, firth and flights.', ['Minaal|Carry-On 3.0', 'Longchamp|Le Pliage Original L'],
+    [['Edinburgh', 'Dublin', 'Pub sessions', '2026-03-14', '2026-03-17'], ['Edinburgh', 'Reykjavík', 'Northern lights attempt', '2026-11-20', '2026-11-25'], ['Edinburgh', 'Florence', 'Uffizi and gelato', '2026-05-09', '2026-05-16']]],
+  ['rhake_raf', 'Rafael Duarte', 'Lisbon', 'Hills, trams, waxed canvas.', ['Mission Workshop|The Rhake', 'Evergoods|Civic Travel Bag 35L'],
+    [['Lisbon', 'Porto', 'Port and bridges', '2026-02-20', '2026-02-23'], ['Lisbon', 'Rio de Janeiro', 'Carnaval', '2026-02-12', '2026-02-19'], ['Lisbon', 'Casablanca', 'Ferry and train', '2026-09-25', '2026-10-01']]],
+  ['spinner_suki', 'Suki Tan', 'Kuala Lumpur', 'Spinner wheels, hawker stalls.', ['Samsonite|Freeform Carry-On Spinner', 'Bellroy|Transit Backpack 28L'],
+    [['Kuala Lumpur', 'Bangkok', 'Night markets again', '2026-01-15', '2026-01-20'], ['Kuala Lumpur', 'Perth', 'Beach and quokkas', '2026-04-20', '2026-04-28'], ['Kuala Lumpur', 'Osaka', 'Street food sprint', '2026-10-22', '2026-10-29']]],
+  ['tumi_theo', 'Theo Lambert', 'Brussels', 'Consultant. 140 flights a year.', ['Tumi|19 Degree Aluminum Carry-On', 'Briggs & Riley|Baseline Essential Carry-On'],
+    [['Brussels', 'Dubai', 'Client week', '2026-02-02', '2026-02-06'], ['Brussels', 'Chicago', 'Board meeting', '2026-06-15', '2026-06-18'], ['Brussels', 'Johannesburg', 'Site visit', '2026-09-07', '2026-09-12']]],
+  ['mlc_maya', 'Maya Goldberg', 'Tel Aviv', 'Black Hole MLC, nothing checked.', ['Patagonia|Black Hole MLC 45L', 'Osprey|Daylite Plus'],
+    [['Tel Aviv', 'Athens', 'Island hopping', '2026-06-12', '2026-06-22'], ['Tel Aviv', 'Prague', 'Christmas markets', '2026-12-10', '2026-12-15'], ['Tel Aviv', 'Delhi', 'Rajasthan loop', '2026-02-01', '2026-02-16']]],
+  ['aeronaut_ash', 'Ash Kowalski', 'Kraków', 'Tom Bihn devotee. Packing cubes for packing cubes.', ['Tom Bihn|Aeronaut 45', 'Eastpak|Tranverz S'],
+    [['Kraków', 'Budapest', 'Thermal baths', '2026-03-06', '2026-03-09'], ['Kraków', 'Vienna', 'Opera on a budget', '2026-05-28', '2026-06-01'], ['Kraków', 'Hanoi', 'Ha Long Bay', '2026-10-12', '2026-10-26']]],
+  ['gr2_greta', 'Greta Holm', 'Oslo', 'Fjords by foot.', ['GORUCK|GR2 40L', 'Hyperlite Mountain Gear|Southwest 40'],
+    [['Oslo', 'Tromsø', 'Aurora hunting', '2026-01-10', '2026-01-15'], ['Oslo', 'Queenstown', 'Routeburn', '2026-02-10', '2026-02-24'], ['Oslo', 'Ulaanbaatar', 'Steppe and gers', '2026-07-01', '2026-07-14']]],
+  ['rolltop_rana', 'Rana Aziz', 'Dubai', 'Desert to dive sites.', ['Topo Designs|Global Travel Bag 40L', 'The North Face|Base Camp Duffel M'],
+    [['Dubai', 'Zanzibar', 'Spice island', '2026-02-14', '2026-02-21'], ['Dubai', 'Antananarivo', 'Baobab alley', '2026-08-05', '2026-08-17'], ['Dubai', 'Doha', 'Weekend in Doha', '2026-04-02', '2026-04-04']]],
+  ['monos_mateo', 'Mateo Ruiz', 'Santiago', 'Andes on weekends.', ['Monos|Carry-On', 'Osprey|Farpoint 40'],
+    [['Santiago', 'Lima', 'Ceviche crawl', '2026-03-01', '2026-03-06'], ['Santiago', 'Quito', 'Equator selfie', '2026-05-11', '2026-05-17'], ['Santiago', 'Nadi', 'Island time', '2026-08-20', '2026-08-30']]],
+  ['pliage_paz', 'Paz Romero', 'Madrid', 'Pliage packed flat in the Pliage.', ['Longchamp|Le Pliage Original L', 'Away|The Carry-On'],
+    [['Madrid', 'Marseille', 'Calanques', '2026-06-05', '2026-06-10'], ['Madrid', 'Milan', 'Fashion week', '2026-02-20', '2026-02-25'], ['Madrid', 'Havana', 'Salsa lessons', '2026-11-02', '2026-11-12']]],
+  ['baltoro_bea', 'Bea Sandoval', 'Vancouver', 'Peaks before brunch.', ['Gregory|Baltoro 65', 'Osprey|Daylite Plus'],
+    [['Vancouver', 'Anchorage', 'Glacier week', '2026-07-20', '2026-07-28'], ['Vancouver', 'Papeete', 'Lagoon reset', '2026-03-02', '2026-03-12'], ['Vancouver', 'Seattle', 'Quick one', '2026-05-01', '2026-05-03']]],
 ];
 
 const MOMENTS = {
@@ -41,6 +77,18 @@ const MOMENTS = {
   'End of the road': [['pin', 'Laguna Esmeralda', 'Mud to the knees. Worth it.', '2026-01-12', -54.72, -68.12]],
   'Two weeks, one roller': [['date', 'Wheel repair', 'Rimowa client care in Ginza swapped a wheel in twenty minutes.', '2026-10-11'], ['pin', 'Naoshima', 'Day trip with only the Pliage.', '2026-10-15', 34.46, 133.99]],
   'Float plane week': [['note', 'Weight limit', 'Pilot weighed every bag. The Black Hole made it with 200 g to spare.', '2026-07-05']],
+  'Pho at 6 a.m.': [['pin', 'Pho stall on Hang Bac', 'The broth starts at 4.', '2026-03-05', 21.034, 105.853, 'restaurant'], ['pin', 'Egg coffee upstairs', 'Find the alley, climb the stairs.', '2026-03-06', 21.032, 105.852, 'cafe']],
+  'Coffee country': [['pin', 'Finca tour, Salento', 'Picked, washed, roasted, drank.', '2026-07-06', 4.637, -75.570, 'cafe']],
+  'Tapas tour': [['pin', 'Standing bar in El Born', 'Vermut at noon is a rule here.', '2026-10-05', 41.385, 2.182, 'restaurant'], ['pin', 'Gràcia leather workshop', 'Hand-stitched a strap for my Allpa.', '2026-10-07', 41.402, 2.157, 'store']],
+  'Sauna circuit': [['pin', 'Harbour sauna', 'Sauna, sea, repeat.', '2026-01-30', 60.159, 24.955, 'fun']],
+  'Night markets again': [['pin', 'Boat noodles row', 'Twelve bowls, no regrets.', '2026-01-16', 13.770, 100.537, 'restaurant']],
+  'Street food sprint': [['pin', 'Dotonbori takoyaki', 'Queue moves fast.', '2026-10-23', 34.669, 135.501, 'restaurant'], ['pin', 'Namba bag street', 'Three floors of totes.', '2026-10-25', 34.665, 135.500, 'store']],
+  'Thermal baths': [['pin', 'Outdoor pool at dusk', 'Chess in the steam.', '2026-03-07', 47.519, 19.081, 'fun']],
+  'Fado nights': [['pin', 'Tasca in Alfama', 'No menu. Trust them.', '2026-06-06', 38.711, -9.130, 'restaurant']],
+  'Island hopping': [['pin', 'Ferry café, Piraeus', 'Frappé before the 7 a.m. boat.', '2026-06-13', 37.942, 23.646, 'cafe']],
+  'Christmas markets': [['pin', 'Old Town market', 'Trdelník and mulled wine.', '2026-12-11', 50.087, 14.421, 'fun']],
+  'Ceviche crawl': [['pin', 'Cevichería in Surquillo', 'Gone by 3 p.m.', '2026-03-02', -12.112, -77.017, 'restaurant']],
+  'Lagoon reset': [['pin', 'Snorkel off the motu', 'Rays everywhere.', '2026-03-05', -17.535, -149.569, 'fun']],
 };
 
 // Sample outposts. Fictional names in real cities, nudged off the city centre.
@@ -75,8 +123,8 @@ export function demoWorld() {
     schleps.forEach(([from, to, title, start, end], j) => {
       const a = cityByName(from), b = cityByName(to), id = `sch_${handle}_${j}`;
       t.schleps.push({ id, schleper_id: sid, title, origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: b.label, dest_lat: b.lat, dest_lng: b.lng, start_date: start, end_date: end, bag_ids: bagIds[j % bagIds.length], notes: '', created_at: start });
-      (MOMENTS[title] || []).forEach(([kind, mt, note, date, lat, lng], k) =>
-        t.moments.push({ id: `mo_${handle}_${j}_${k}`, schlep_id: id, kind, title: mt, note, date, place: lat != null ? mt : '', lat: lat ?? '', lng: lng ?? '', image_url: '', created_at: date }));
+      (MOMENTS[title] || []).forEach(([kind, mt, note, date, lat, lng, category], k) =>
+        t.moments.push({ id: `mo_${handle}_${j}_${k}`, schlep_id: id, kind, title: mt, note, date, place: lat != null ? mt : '', lat: lat ?? '', lng: lng ?? '', image_url: '', created_at: date, category: category || '' }));
     });
   });
   // Deterministic sample votes and follows between the fictional schlepers.

@@ -113,8 +113,20 @@ const inView = (lat, lng) => {
   return state.flat && mapApi ? mapApi.inView([+lng, +lat]) : globe.inView([+lng, +lat]);
 };
 const nearKm = (a, b) => d3.geoDistance([+a.lng, +a.lat], [+b.lng, +b.lat]) * 6371;
-const KIND = { shop: { label: 'Bag & gear shop', icon: '🛍' }, repair: { label: 'Repair shop', icon: '🧵' }, storage: { label: 'Luggage storage', icon: '🔐' } };
-const PINCAT = { restaurant: { label: 'Restaurant', icon: '🍜' }, cafe: { label: 'Café', icon: '☕' }, fun: { label: 'Fun', icon: '🎡' }, store: { label: 'Store', icon: '🛍' } };
+// Line icons (inherit the text colour), used instead of emoji so they match every scheme.
+const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONS = {
+  shop: ICO('<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'),
+  repair: ICO('<path d="M14.5 5.5a3.5 3.5 0 0 0 4.3 4.3l-9.2 9.2a2 2 0 0 1-2.8-2.8l9.2-9.2"/><path d="M14.5 5.5 17 3l4 4-2.5 2.5"/>'),
+  storage: ICO('<rect x="5" y="10" width="14" height="10" rx="1.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v2.5"/>'),
+  restaurant: ICO('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v5a2 2 0 0 0 2 2M9 3v5a2 2 0 0 1-2 2"/><path d="M17 21V3c-2 1.5-3 4-3 7h3"/>'),
+  cafe: ICO('<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5c0 1 1 1.5 1 2.5M12 3.5c0 1 1 1.5 1 2.5"/>'),
+  fun: ICO('<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'),
+  store: ICO('<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 11z"/><path d="M5.5 13v7h13v-7"/><path d="M10 20v-4h4v4"/>'),
+  help: ICO('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/>'),
+};
+const KIND = { shop: { label: 'Bag & gear shop', icon: ICONS.shop }, repair: { label: 'Repair shop', icon: ICONS.repair }, storage: { label: 'Luggage storage', icon: ICONS.storage } };
+const PINCAT = { restaurant: { label: 'Restaurant', icon: ICONS.restaurant }, cafe: { label: 'Café', icon: ICONS.cafe }, fun: { label: 'Fun', icon: ICONS.fun }, store: { label: 'Store', icon: ICONS.store } };
 function nearestCity(lat, lng) { let best = null, bd = Infinity; for (const c of CITIES) { const d = (c.lat - lat) ** 2 + ((c.lng - lng) * Math.cos((lat * Math.PI) / 180)) ** 2; if (d < bd) { bd = d; best = c; } } return best; }
 function levelOf(points) {
   const L = cfg().levels && cfg().levels.length ? cfg().levels : DEFAULT_CONFIG.levels;
@@ -266,7 +278,7 @@ function layers() {
   for (const o of world.outposts || []) {
     if (o.lat === '' || o.lat == null) continue;
     const k = KIND[o.kind] || KIND.shop;
-    points.push({ id: 'op:' + o.id, kind: 'outpost', lat: +o.lat, lng: +o.lng, label: `${k.icon} ${o.name}`, pick: true, showLabel: state.tab === 'outposts' && zoomedIn(), dim: !!sel });
+    points.push({ id: 'op:' + o.id, kind: 'outpost', lat: +o.lat, lng: +o.lng, label: o.name, pick: true, selected: state.hotOutpost === o.id, showLabel: state.hotOutpost ? state.hotOutpost === o.id : state.tab === 'outposts' && zoomedIn(), dim: !!sel && state.hotOutpost !== o.id });
   }
   return { points, arcs };
 }
@@ -325,7 +337,7 @@ function renderTop() {
   $('#filter-chip').innerHTML = state.filter ? `<button class="chip active" data-act="clear-filter" title="${esc(t('Clear filter'))}">${esc(filterLabel(state.filter))} ✕</button>` : '';
   const banner = $('#demo-banner');
   banner.hidden = !DEMO;
-  if (DEMO) banner.innerHTML = `${esc(t('Demo mode: sample schlepers are fictional and changes stay in this browser.'))}<button data-act="reset-demo">${esc(t('Reset'))}</button>`;
+  if (DEMO) banner.innerHTML = `${esc(t('Demo: sample schlepers are fictional; changes stay in this browser.'))}<button data-act="reset-demo">${esc(t('Reset'))}</button>`;
   // Demo / live switch (only offered when a live backend is configured).
   $('#tagline').textContent = cfg().tagline ? t(taglineSource(cfg().tagline)) : '';
   const ann = $('#announce');
@@ -397,8 +409,8 @@ function renderFeed() {
         : `<div class="row click ${state.hot === x.id ? 'hot' : ''}" data-act="open-schlep" data-id="${esc(x.id)}">${voteHtml('schlep', x.id)}<div class="body"><span class="kind-tag">${esc(t('Schlep'))}</span><div class="title">${tx('schlep', x.id, 'title', x.title, x.schleper_id)}</div><div class="dim">${esc(routeText(x))}</div><div class="mono">@${esc(p.handle)} · ${fmtKm(km(x))} km</div></div></div>`; }).join('') || empty(t('Nothing to vote on yet.'));
   } else if (state.tab === 'outposts') {
     const list = (world.outposts || []).filter((o) => (!state.okind || o.kind === state.okind) && inView(o.lat, o.lng)).sort((a, b) => score('outpost', b.id) - score('outpost', a.id)).slice(0, 80);
-    h += `<div class="okinds">${[['', t('All')], ...OUTPOST_KINDS.map((k) => [k, KIND[k].icon + ' ' + t(KIND[k].label)])].map(([k, l]) => `<button class="chip ${state.okind === k ? 'active' : ''}" data-act="okind" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
-    h += `<div class="scope-row">${where()}${me() ? `<button class="small" data-act="add-outpost">+ ${esc(t('Outpost'))}</button>` : ''}</div>`;
+    h += `<div class="okinds">${[['', '', t('All')], ...OUTPOST_KINDS.map((k) => [k, KIND[k].icon, t(KIND[k].label)])].map(([k, ic, l]) => `<button class="chip ${state.okind === k ? 'active' : ''}" data-act="okind" data-k="${k}">${ic}${esc(l)}</button>`).join('')}</div>`;
+    h += `<div class="op-section"><div class="scope-row"><div class="scope mono">${esc(zoomedIn() ? t('Outposts in view') : t('All outposts · zoom in to narrow'))} ${opQ()}</div>${me() ? `<button class="small" data-act="add-outpost">+ ${esc(t('Outpost'))}</button>` : ''}</div>${OP_HELP()}</div>`;
     h += list.map(outpostRow).join('') || empty(zoomedIn() ? t('No outposts saved in this area yet.') : t('No outposts saved yet.'));
   } else {
     const list = world.schlepers.filter((s) => ok(s.id) && inView(s.home_lat, s.home_lng)).map((s) => ({ s, p: schleperPoints(s.id) })).sort((a, b) => b.p - a.p);
@@ -408,8 +420,10 @@ function renderFeed() {
   $('#feed').innerHTML = h;
   state.feedSig = viewSig();
 }
+const OP_HELP = () => `<p class="op-help" hidden>${esc(t('Outposts are places schlepers save so others can find them: bag and gear shops, repair shops that fix zips, wheels and straps, and luggage storage. Vote the good ones up. Saving one earns {n} points.', { n: P().outpost_added }))}</p>`;
+const opQ = () => `<button type="button" class="qmark" data-act="op-help" aria-expanded="false" title="${esc(t('What’s an outpost?'))}">?</button>`;
 const outpostRow = (o) => { const p = S.get(o.schleper_id) || {}, k = KIND[o.kind] || KIND.shop;
-  return `<div class="row">${voteHtml('outpost', o.id)}<div class="body"><span class="kind-tag">${k.icon} ${esc(t(k.label))}</span><button class="ghost title outpost-name" data-act="fly-outpost" data-id="${esc(o.id)}">${esc(o.name)}</button><div class="mono">${o.cc ? flagImg(o.cc) + ' ' : ''}${esc(city(o.city || ''))}${p.handle ? ' · @' + esc(p.handle) : ''}</div>${o.note ? `<div class="dim">${tx('outpost', o.id, 'note', o.note, o.schleper_id)}</div>` : ''}${world.me && o.schleper_id === world.me ? `<button class="small" data-act="delete-outpost" data-id="${esc(o.id)}">${esc(t('Delete'))}</button>` : ''}</div></div>`; };
+  return `<div class="row click outpost-row ${state.hotOutpost === o.id ? 'hot' : ''}" data-act="fly-outpost" data-id="${esc(o.id)}" data-outpost="${esc(o.id)}">${voteHtml('outpost', o.id)}<div class="body"><span class="kind-tag">${k.icon} ${esc(t(k.label))}</span><button class="ghost title outpost-name" data-act="fly-outpost" data-id="${esc(o.id)}">${esc(o.name)}</button><div class="mono">${o.cc ? flagImg(o.cc) + ' ' : ''}${esc(city(o.city || ''))}${p.handle ? ' · @' + esc(p.handle) : ''}</div>${o.note ? `<div class="dim">${tx('outpost', o.id, 'note', o.note, o.schleper_id)}</div>` : ''}${world.me && o.schleper_id === world.me ? `<button class="small" data-act="delete-outpost" data-id="${esc(o.id)}">${esc(t('Delete'))}</button>` : ''}</div></div>`; };
 // The Schlepers and Outposts tabs follow the map; re-draw them only when what's in view changes.
 function viewSig() {
   if (state.tab !== 'people' && state.tab !== 'outposts') return '';
@@ -468,8 +482,8 @@ function renderDrawer() {
     const row = cityTable().find((x) => x.key === cityKey(c.label));
     el.hidden = false;
     el.innerHTML = `<div class="profile-head"><button class="ghost close" data-act="close-drawer" aria-label="${esc(t('Close'))}">✕</button><div class="mono">${esc(t('City'))}</div><h2>${ccFromPlace(c.label) ? flagImg(ccFromPlace(c.label)) + ' ' : ''}${esc(city(c.label))}</h2>
-      <div class="stats"><div><b>${based.length}</b><span>${esc(t('based here'))}</span></div><div><b>${arriving.length}</b><span>${esc(t('schleps here'))}</span></div><div><b>${outs.length}</b><span>${esc(t('outposts'))}</span></div><div><b>${(row ? row.pts : 0).toLocaleString(langTag())}</b><span>${esc(t('pts'))}</span></div></div></div>
-      <div class="section"><h3><span>${esc(t('Outposts'))}</span>${me() ? `<button class="small" data-act="add-outpost" data-lat="${c.lat}" data-lng="${c.lng}">+ ${esc(t('Outpost'))}</button>` : ''}</h3>${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts saved here yet. Know a good bag shop, repair place or luggage storage?'))}</div>`}</div>
+      <div class="statline"><div><b>${based.length}</b><span class="mono">${esc(t('based here'))}</span></div><div><b>${arriving.length}</b><span class="mono">${esc(t('schleps'))}</span></div><div><b>${outs.length}</b><span class="mono">${esc(t('outposts'))}</span></div><div><b>${(row ? row.pts : 0).toLocaleString(langTag())}</b><span class="mono">${esc(t('pts'))}</span></div></div></div>
+      <div class="section op-section"><h3><span>${esc(t('Outposts'))} ${opQ()}</span>${me() ? `<button class="small" data-act="add-outpost" data-lat="${c.lat}" data-lng="${c.lng}">+ ${esc(t('Outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts saved here yet. Know a good bag shop, repair place or luggage storage?'))}</div>`}</div>
       ${arriving.length ? `<div class="section"><h3><span>${esc(t('Schleps here'))}</span></h3>${arriving.slice(0, 20).map((x) => { const p = S.get(x.schleper_id) || {}; return `<div class="row click" data-act="open-schlep" data-id="${esc(x.id)}"><div class="body"><div class="title">${tx('schlep', x.id, 'title', x.title, x.schleper_id)}</div><div class="dim">${esc(routeText(x))}</div><div class="mono">@${esc(p.handle)}</div></div></div>`; }).join('')}</div>` : ''}
       ${based.length ? `<div class="section"><h3><span>${esc(t('Based here'))}</span></h3>${based.map((x) => `<div class="row click" data-act="open-schleper" data-id="${esc(x.id)}">${avatar(x)}<div class="body"><div class="title">${esc(x.display_name)}</div><div class="mono">@${esc(x.handle)}</div><div class="dim">${tx('schleper', x.id, 'bio', x.bio, x.id)}</div></div></div>`).join('')}</div>` : ''}`;
     return;
@@ -552,7 +566,7 @@ function select(sid, hot = null) {
   list.forEach((x) => { pts.push([x.origin_lng, x.origin_lat]); stopsOf(x).forEach((p) => pts.push([p.lng, p.lat])); });
   globe.fit(pts);
 }
-function goWorld() { state.sel = state.hot = state.city = null; if (state.flat) leaveFlat(globe.center(), 3); render(); globe.home(); }
+function goWorld() { state.sel = state.hot = state.city = state.hotOutpost = null; if (state.flat) leaveFlat(globe.center(), 3); render(); globe.home(); }
 
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3600); }
 async function act(action, payload, okMsg) {
@@ -1213,7 +1227,8 @@ document.addEventListener('click', async (e) => {
     case 'open-city': { const c = cityTable().find((x) => x.key === d.key); if (c) openCity({ label: c.label, lat: c.lat, lng: c.lng }); break; }
     case 'okind': state.okind = d.k; renderFeed(); break;
     case 'add-outpost': openOutpostForm(d.lat ? { lat: +d.lat, lng: +d.lng } : null); break;
-    case 'fly-outpost': { const o = (world.outposts || []).find((x) => x.id === d.id); if (o) { if (state.flat && mapApi) mapApi.panTo([+o.lng, +o.lat], 15); else globe.flyTo([+o.lng, +o.lat], globe.baseScale * 6); } break; }
+    case 'fly-outpost': { if (e.target.closest('.vote, [data-act="delete-outpost"]')) break; focusOutpost(d.id); break; }
+    case 'op-help': { const box = el.closest('.op-section'), p = box && box.querySelector('.op-help'); if (p) { p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); } break; }
     case 'delete-outpost': if (confirm(t('Delete this outpost?'))) await act('deleteOutpost', { id: d.id }, t('Outpost deleted')); break;
     case 'kin-help': { const p = $('#kin-help'); p.hidden = !p.hidden; el.setAttribute('aria-expanded', String(!p.hidden)); break; }
     case 'add-bag': openBagForm(); break;
@@ -1256,10 +1271,18 @@ function onPick(p) {
   if (p.kind === 'home') {
     if (p.members.length === 1) select(p.members[0]);
     else { const f = S.get(p.members[0]); state.sel = state.hot = null; state.city = { label: f.home_city, lat: f.home_lat, lng: f.home_lng, members: p.members }; render(); }
-  } else if (p.kind === 'outpost') { const o = (world.outposts || []).find((x) => x.id === p.id.slice(3)); if (o) openCity({ label: o.city || nearestCity(o.lat, o.lng).label, lat: +o.lat, lng: +o.lng }); }
+  } else if (p.kind === 'outpost') { const o = (world.outposts || []).find((x) => x.id === p.id.slice(3)); if (o) { state.hotOutpost = o.id; openCity({ label: o.city || nearestCity(o.lat, o.lng).label, lat: +o.lat, lng: +o.lng }, true); scrollToOutpost(o.id); } }
   else if (p.schlep) select(state.sel, p.schlep);
 }
-function openCity(c) { state.sel = state.hot = null; state.city = c; render(); if (state.flat && mapApi) mapApi.panTo([c.lng, c.lat]); else globe.flyTo([c.lng, c.lat], globe.baseScale * 3); }
+function openCity(c, stay) { state.sel = state.hot = null; state.city = c; render(); if (stay) return; if (state.flat && mapApi) mapApi.panTo([c.lng, c.lat]); else globe.flyTo([c.lng, c.lat], globe.baseScale * 3); }
+// Picking an outpost (in a list or on the map) highlights its row and its pin, and centres it.
+function focusOutpost(id) {
+  const o = (world.outposts || []).find((x) => x.id === id); if (!o) return;
+  state.hotOutpost = id; render();
+  if (state.flat && mapApi) mapApi.panTo([+o.lng, +o.lat], 15); else globe.flyTo([+o.lng, +o.lat], Math.max(globe.scale, globe.baseScale * 6));
+  scrollToOutpost(id);
+}
+function scrollToOutpost(id) { requestAnimationFrame(() => document.querySelectorAll(`[data-outpost="${CSS.escape(id)}"]`).forEach((r) => r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))); }
 
 function setTheme(th) {
   state.theme = th; document.documentElement.dataset.theme = th;

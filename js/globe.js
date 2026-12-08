@@ -99,6 +99,13 @@ export function createGlobe(canvas, opts = {}) {
         // outposts: a small diamond
         ctx.beginPath(); ctx.moveTo(xy[0], xy[1] - 5); ctx.lineTo(xy[0] + 5, xy[1]); ctx.lineTo(xy[0], xy[1] + 5); ctx.lineTo(xy[0] - 5, xy[1]); ctx.closePath();
         ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = hot ? 2.2 : 1.6; ctx.stroke();
+        if (p.selected) {
+          // the picked outpost: filled, with a pulsing halo so it's easy to spot
+          ctx.fillStyle = col; ctx.fill();
+          const pulse = reduceMotion ? 0.5 : (Math.sin(performance.now() / 260) + 1) / 2;
+          ctx.beginPath(); ctx.arc(xy[0], xy[1], 10 + pulse * 5, 0, 7); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.9 - pulse * 0.6; ctx.stroke();
+          dirty = true;
+        }
       } else if (p.kind === 'pin') {
         ctx.beginPath(); ctx.rect(xy[0] - 3.5, xy[1] - 3.5, 7, 7); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
       } else {
