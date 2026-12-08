@@ -201,3 +201,39 @@ input.caps::placeholder { letter-spacing: .04em; }
 .pchip .flag { width: 14px; height: 10px; }
 .bag .foot { flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .ichip { animation: none; } }
+
+/* ---------- brand line ---------- */
+.brandbox { display: flex; flex-direction: column; }
+#tagline { font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); padding-left: 2px; }
+#announce { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 6; background: var(--neon); color: var(--neon-ink); font: 600 12px var(--mono); padding: 6px 14px; max-width: min(640px, 92vw); text-align: center; }
+
+/* ---------- points, levels, verified pins ---------- */
+.stamp { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.level { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); display: grid; gap: 6px; }
+.lv-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lv-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--neon); letter-spacing: .02em; }
+.lv-bar { height: 6px; background: var(--line); overflow: hidden; }
+.lv-bar i { display: block; height: 100%; background: var(--neon); box-shadow: 0 0 8px var(--neon); transition: width .6s ease; }
+.vbadge { display: inline-flex; align-items: center; gap: 5px; margin: 3px 0; padding: 2px 8px 2px 4px; border: 1px solid var(--neon); color: var(--neon); font: 700 11px var(--mono); border-radius: 99px; transform: rotate(-2deg); }
+.vbadge .stamp { width: 14px; height: 14px; }
+.pbadge { display: inline-block; margin-left: 6px; font: 700 10px var(--mono); color: var(--dim); border: 1px dashed var(--line); padding: 0 6px; border-radius: 99px; }
+.bagstats { color: var(--neon); opacity: .9; }
+.proof { border: 1px dashed var(--neon); padding: 12px; display: grid; gap: 10px; }
+.proof-head { display: flex; gap: 10px; align-items: flex-start; color: var(--ink); }
+.proof-head .stamp { width: 28px; height: 28px; color: var(--neon); }
+.proof-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.filebtn { display: inline-flex; align-items: center; cursor: pointer; border: 1px solid var(--line); padding: 6px 12px; border-radius: 2px; font: 14px var(--sans); text-transform: none; letter-spacing: 0; color: var(--ink); }
+.filebtn:hover { border-color: var(--ink); }
+#proof-status.ok { color: var(--neon); }
+/* leaderboard */
+.leader .rank { font: 700 16px var(--mono); width: 26px; text-align: center; color: var(--dim); align-self: center; }
+.leader:nth-child(2) .rank, .leader:nth-child(3) .rank, .leader:nth-child(4) .rank { color: var(--neon); }
+.leader .pts { text-align: right; align-self: center; }
+.leader .pts b { font: 700 15px var(--mono); display: block; }
+/* repairs */
+.repair { padding: 10px 0; border-bottom: 1px dashed var(--line); display: grid; gap: 6px; }
+.repair:last-child { border-bottom: 0; }
+.repair img { max-width: 100%; max-height: 200px; border: 1px solid var(--line); }
+.chip.sample { color: var(--dim); border-style: dashed; vertical-align: middle; font-size: 10px; }
+.sample-vote { color: var(--dim); }
+.tabs button { padding: 10px 2px; font-size: 10px; letter-spacing: .03em; white-space: nowrap; }

@@ -17,7 +17,20 @@ Static front end (GitHub Pages, no build step) + Google Sheets/Drive backend beh
 - **Bag form**: brand and model display in caps. Style tags and "Places it's been" are chip fields (comma or semicolon makes a chip; popular tags and matching countries/cities are tap-to-add). Tags added to a model already in the catalog are merged into it for everyone. Places can be added later from the bag card.
 - **Moments**: pins start with a place search (Google Places: shops, landmarks, addresses), which fills in the title. The date defaults to today.
 
-**Live / Demo switch** (bottom left): Demo shows fictional sample schlepers and keeps changes in that browser only. `?demo=1` or `?demo=0` in the URL does the same. With `API_URL` empty the site is always in demo mode.
+- **Points**: pins earn points. A pin proven by your phone's location or a photo's GPS tag to be in the pin's own country earns 20 (verified, with a stamp badge and a star on the globe); any other pin earns 2. Repairs earn 10, plus 10 with a photo. Points build named levels on each profile, a Leaders tab, and bag mileage (km, points and repairs per bag). The backend decides the country with Google's reverse geocoder, so codes sent by the browser don't count.
+- **Repairs**: log what broke, how you fixed it, parts added, the story and a photo, from any bag in your trunk.
+
+### Config sheet
+
+**Schleping.Net Config** (same Drive folder) runs the site without code changes. Changes show up within about a minute.
+
+| Tab | What it holds |
+| --- | --- |
+| Settings | On/off switches (`demo_mode`, `show_demo_switch`, `translation`, `place_search`, `leaderboard`, `repairs`), point values, the tagline and an optional site-wide announcement |
+| Levels | Level names and the points each one starts at |
+| Demo Schlepers / Demo Bags / Demo Schleps | Sample data. With `demo_mode` TRUE it is mixed in with real schlepers, labeled "Sample", and can't be voted on or followed. Bags name a brand and model; places are a `;`-separated list |
+
+**Live / Demo switch** (bottom left, shown when `show_demo_switch` is TRUE): Demo shows fictional sample schlepers and keeps changes in that browser only. `?demo=1` or `?demo=0` in the URL does the same. With `API_URL` empty the site is always in demo mode.
 
 ## Layout
 
@@ -58,5 +71,7 @@ Run locally with `python3 -m http.server 8000` and open http://localhost:8000.
 - **Public data**: profiles, trunks and schleps are readable by anyone. Emails and Google account IDs stay in the sheet and are never sent to the browser.
 - **No moderation tools yet**: remove bad rows directly in the sheet.
 - **Translation quota**: Apps Script's built-in Google Translate has a daily limit. When it runs out, app text stays English and posts show untranslated until the next day. Each string is translated once and cached, so normal use stays well under it. Translation needs no sign-in, so anyone could spend that quota; the backend only translates post text that already exists in the sheet, and caps UI requests at 200 short strings.
+- **Proof can be faked** by someone determined (a spoofed browser location or an edited photo). It keeps honest schlepers honest; it is not anti-cheat.
+- **Photo location** is read only from JPEGs, and many apps strip it when sharing. iPhone HEIC photos are usually converted to JPEG on upload, but whether the location survives depends on the phone's settings.
 - **Right-to-left languages** (Arabic, Hebrew, Persian, Urdu): posts display right to left, but the app layout stays left to right.
 - **Trading bags** is not built. The follow graph and the catalog are the groundwork for it.

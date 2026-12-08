@@ -86,6 +86,11 @@ export function createGlobe(canvas, opts = {}) {
         ctx.beginPath(); ctx.arc(xy[0], xy[1], r + (hot ? 5 : 3), 0, 7); ctx.strokeStyle = theme.neon; ctx.lineWidth = 1; ctx.globalAlpha *= hot ? 0.9 : 0.45; ctx.stroke();
         ctx.globalAlpha = p.dim ? 0.22 : 1;
         ctx.beginPath(); ctx.arc(xy[0], xy[1], r, 0, 7); ctx.fillStyle = theme.neon; ctx.shadowColor = theme.neon; ctx.shadowBlur = hot ? 16 : 8; ctx.fill();
+      } else if (p.kind === 'pin' && p.verified) {
+        // verified on the spot: a solid glowing star
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? 3.2 : 7.5; ctx.lineTo(xy[0] + rr * Math.cos(a), xy[1] + rr * Math.sin(a)); }
+        ctx.closePath(); ctx.fillStyle = theme.neon; ctx.shadowColor = theme.neon; ctx.shadowBlur = 12; ctx.fill();
       } else if (p.kind === 'pin') {
         ctx.beginPath(); ctx.rect(xy[0] - 3.5, xy[1] - 3.5, 7, 7); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = theme.neon; ctx.lineWidth = 1.5; ctx.stroke();
       } else {

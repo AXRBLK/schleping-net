@@ -10,6 +10,7 @@
  */
 const SHEET_ID = '1wS0zwwYd-dQtFZ83-Dz3olk-oUqwnZm8HY7bqsJyOu0';
 const IMAGE_FOLDER_ID = '1nEgIZNB6hZ2sYyYePi5XkkON7C66zidl';
+const CONFIG_SHEET_ID = '11aVf89o-azMI-vKy37d0sjyR2nmYhztc7n6s2EA4NmQ'; // "Schleping.Net Config": settings, levels, demo data
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
 const COLS = {
@@ -18,13 +19,14 @@ const COLS = {
   Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at'],
   Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places'],
   Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at'],
-  Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at'],
+  Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at', 'proof', 'proof_cc', 'pin_cc', 'points'],
+  Repairs: ['id', 'bag_id', 'schleper_id', 'date', 'title', 'story', 'method', 'parts', 'image_url', 'image_file_id', 'points', 'created_at'],
   Votes: ['id', 'schleper_id', 'target_type', 'target_id', 'value', 'created_at'],
   Follows: ['id', 'follower_id', 'followee_id', 'created_at'],
   Translations: ['key', 'text', 'created_at'],
 };
 // Columns that never leave the server.
-const PRIVATE = { Schlepers: ['google_sub', 'email'], Bags: ['image_file_id'], Moments: ['image_file_id'] };
+const PRIVATE = { Schlepers: ['google_sub', 'email'], Bags: ['image_file_id'], Moments: ['image_file_id'], Repairs: ['image_file_id'] };
 
 function doGet() { return json_(handle_({ action: 'world' })); }
 function doPost(e) {
@@ -100,7 +102,7 @@ function trashImage_(id) { if (id) { try { DriveApp.getFileById(id).setTrashed(t
 /* ---------- the world snapshot every response carries ---------- */
 function world_(meId, signedIn) {
   const w = {};
-  ['Schlepers', 'Brands', 'Models', 'Bags', 'Schleps', 'Moments', 'Follows'].forEach(function (name) {
+  ['Schlepers', 'Brands', 'Models', 'Bags', 'Schleps', 'Moments', 'Follows', 'Repairs'].forEach(function (name) {
     const hide = PRIVATE[name] || [];
     w[name.toLowerCase()] = rows_(name).map(function (r) {
       const o = {};
@@ -115,14 +117,94 @@ function world_(meId, signedIn) {
     if (meId && v.schleper_id === meId) w.myVotes[k] = Number(v.value);
   });
   w.me = meId || null; w.signedIn = !!signedIn;
+  const cfg = config_();
+  w.config = cfg.public;
+  if (cfg.settings.demo_mode) mergeDemo_(w);
   return w;
+}
+
+/* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
+const DEFAULTS = { demo_mode: false, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true,
+  pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: '', announcement: '' };
+let cfg_ = null;
+function config_() {
+  if (cfg_) return cfg_;
+  const cache = CacheService.getScriptCache(), hit = cache.get('config_v1');
+  if (hit) { cfg_ = JSON.parse(hit); return cfg_; }
+  const settings = JSON.parse(JSON.stringify(DEFAULTS)), levels = [], demo = { schlepers: [], bags: [], schleps: [] };
+  try {
+    const book = SpreadsheetApp.openById(CONFIG_SHEET_ID);
+    const table = function (name) {
+      const sh = book.getSheetByName(name); if (!sh || sh.getLastRow() < 2) return [];
+      const v = sh.getDataRange().getDisplayValues(), head = v[0].map(function (h) { return String(h).trim(); });
+      return v.slice(1).filter(function (r) { return r.join('').trim(); }).map(function (r) { const o = {}; head.forEach(function (h, i) { o[h] = String(r[i]).trim(); }); return o; });
+    };
+    table('Settings').forEach(function (r) {
+      const k = r.key; if (!(k in DEFAULTS)) return;
+      const d = DEFAULTS[k], v = r.value;
+      settings[k] = typeof d === 'boolean' ? /^(true|yes|on|1)$/i.test(v) : typeof d === 'number' ? (isFinite(v) && v !== '' ? Number(v) : d) : str_(v, 300);
+    });
+    table('Levels').forEach(function (r) { if (r.level && isFinite(r.min_points)) levels.push({ name: str_(r.level, 40), min: Number(r.min_points) }); });
+    demo.schlepers = table('Demo Schlepers'); demo.bags = table('Demo Bags'); demo.schleps = table('Demo Schleps');
+  } catch (e) { /* config sheet unreachable: run on defaults */ }
+  if (!levels.length) levels.push({ name: 'Schleper', min: 0 });
+  levels.sort(function (a, b) { return a.min - b.min; });
+  cfg_ = { settings: settings, demo: demo, public: Object.assign({}, settings, { levels: levels }) };
+  try { cache.put('config_v1', JSON.stringify(cfg_), 60); } catch (e) { /* too big to cache: fine */ }
+  return cfg_;
+}
+
+// Sample schlepers, bags and schleps from the config sheet, marked sample: true.
+// They can't be voted on or followed; real data always wins on id clashes.
+function mergeDemo_(w) {
+  const d = config_().demo, num = function (v) { return isFinite(v) && v !== '' ? Number(v) : ''; };
+  const ids = {}; w.schlepers.forEach(function (s) { ids[s.id] = 1; });
+  d.schlepers.forEach(function (r) {
+    if (!r.id || ids[r.id] || !geo_(num(r.home_lat), num(r.home_lng))) return;
+    w.schlepers.push({ id: r.id, handle: r.handle, display_name: r.display_name || r.handle, avatar_url: '', bio: r.bio || '', home_city: r.home_city,
+      home_lat: num(r.home_lat), home_lng: num(r.home_lng), home_cc: r.home_cc || '', lang: r.lang || 'en', created_at: '', sample: true });
+  });
+  const brandBy = {}, modelBy = {};
+  w.brands.forEach(function (b) { brandBy[b.name.toLowerCase()] = b; });
+  w.models.forEach(function (m) { modelBy[m.brand_id + '|' + m.name.toLowerCase()] = m; });
+  d.bags.forEach(function (r) {
+    if (!r.id || !r.brand || !r.model) return;
+    let b = brandBy[r.brand.toLowerCase()];
+    if (!b) { b = { id: 'demo_br_' + slug_(r.brand), name: r.brand, created_by: 'sample', created_at: '', sample: true }; brandBy[r.brand.toLowerCase()] = b; w.brands.push(b); }
+    let m = modelBy[b.id + '|' + r.model.toLowerCase()];
+    if (!m) { m = { id: 'demo_md_' + slug_(r.brand + ' ' + r.model), brand_id: b.id, name: r.model, category: r.category || 'other', style_tags: tags_(r.style_tags), created_by: 'sample', created_at: '', sample: true }; modelBy[b.id + '|' + r.model.toLowerCase()] = m; w.models.push(m); }
+    const places = String(r.places || '').split(';').map(function (x) { return x.trim(); }).filter(String).map(function (label) { return { label: label, cc: '' }; });
+    w.bags.push({ id: r.id, schleper_id: r.schleper_id, model_id: m.id, nickname: r.nickname || '', notes: '', image_url: '', created_at: '', places: JSON.stringify(places), sample: true });
+  });
+  d.schleps.forEach(function (r) {
+    if (!r.id || !geo_(num(r.origin_lat), num(r.origin_lng)) || !geo_(num(r.dest_lat), num(r.dest_lng))) return;
+    w.schleps.push({ id: r.id, schleper_id: r.schleper_id, title: r.title, origin_city: r.origin_city, origin_lat: num(r.origin_lat), origin_lng: num(r.origin_lng),
+      dest_city: r.dest_city, dest_lat: num(r.dest_lat), dest_lng: num(r.dest_lng), start_date: r.start_date || '', end_date: r.end_date || '', bag_ids: r.bag_ids || '', notes: r.notes || '', created_at: '', sample: true });
+  });
+}
+
+/* ---------- where in the world: country code for a point (Apps Script's built-in Google Maps) ---------- */
+function countryOf_(lat, lng) {
+  if (!geo_(lat, lng)) return '';
+  const key = 'cc_' + Number(lat).toFixed(2) + '_' + Number(lng).toFixed(2), cache = CacheService.getScriptCache(), hit = cache.get(key);
+  if (hit != null) return hit;
+  let cc = '';
+  try {
+    const res = Maps.newGeocoder().reverseGeocode(Number(lat), Number(lng));
+    (res.results || []).some(function (r) { return (r.address_components || []).some(function (c) { if (c.types.indexOf('country') >= 0) { cc = c.short_name; return true; } return false; }); });
+  } catch (e) { cc = ''; }
+  cache.put(key, cc, 21600);
+  return cc;
 }
 
 function handle_(req) {
   const action = String(req.action || ''), p = req.payload || {};
   // Translation needs no sign-in, so visitors get the app in their language too.
-  if (action === 'translateUi') return { ok: true, translations: translateUi_(p.lang, p.strings) };
-  if (action === 'translateContent') return { ok: true, results: translateContent_(p.lang, p.items) };
+  if (action === 'translateUi' || action === 'translateContent') {
+    if (!config_().settings.translation) return { ok: true, translations: {}, results: [] };
+    if (action === 'translateUi') return { ok: true, translations: translateUi_(p.lang, p.strings) };
+    return { ok: true, results: translateContent_(p.lang, p.items) };
+  }
   const who = verify_(req.idToken);
   if (action === 'world') {
     const mine = who ? rows_('Schlepers').filter(function (s) { return s.google_sub === who.sub; })[0] : null;
@@ -176,7 +258,12 @@ function handle_(req) {
       }
       case 'deleteBag': {
         const bag = rows_('Bags').filter(function (b) { return b.id === p.id && b.schleper_id === me.id; })[0];
-        if (bag) { trashImage_(bag.image_file_id); sheet_('Bags').deleteRow(bag._row); remove_('Votes', function (v) { return v.target_type === 'bag' && v.target_id === bag.id; }); }
+        if (bag) {
+          trashImage_(bag.image_file_id); sheet_('Bags').deleteRow(bag._row);
+          remove_('Votes', function (v) { return v.target_type === 'bag' && v.target_id === bag.id; });
+          rows_('Repairs').filter(function (r) { return r.bag_id === bag.id; }).forEach(function (r) { trashImage_(r.image_file_id); });
+          remove_('Repairs', function (r) { return r.bag_id === bag.id; });
+        }
         break;
       }
       case 'tagModel': {
@@ -208,8 +295,33 @@ function handle_(req) {
         if (['note', 'pic', 'pin', 'date'].indexOf(p.kind) < 0) return fail('Unknown moment type');
         const hasPt = geo_(p.lat, p.lng);
         if (p.kind === 'pin' && !hasPt) return fail('A pin needs a place');
-        const id = uid_('mo'), img = saveImage_(p.kind === 'pic' ? p.image_data : '', id);
-        append_('Moments', { id: id, schlep_id: s.id, kind: p.kind, title: str_(p.title, 80), note: str_(p.note, 500), date: date_(p.date), place: str_(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: img.url, image_file_id: img.id, created_at: now_() });
+        const id = uid_('mo'), img = saveImage_(p.kind === 'pic' || p.kind === 'pin' ? p.image_data : '', id);
+        // Pins earn points; proof (phone location or a photo's GPS) in the pin's own country earns the most.
+        let proof = '', proofCc = '', pinCc = '', points = '';
+        if (p.kind === 'pin') {
+          const cfg = config_().settings, pr = p.proof || {};
+          pinCc = countryOf_(p.lat, p.lng) || (/^[A-Z]{2}$/.test(p.pin_cc || '') ? p.pin_cc : '');
+          if ((pr.source === 'gps' || pr.source === 'photo') && geo_(pr.lat, pr.lng)) { proof = pr.source; proofCc = countryOf_(pr.lat, pr.lng); }
+          points = proofCc && pinCc && proofCc === pinCc ? cfg.pin_points_in_country : cfg.pin_points_elsewhere;
+        }
+        append_('Moments', { id: id, schlep_id: s.id, kind: p.kind, title: str_(p.title, 80), note: str_(p.note, 500), date: date_(p.date), place: str_(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: img.url, image_file_id: img.id, created_at: now_(), proof: proof, proof_cc: proofCc, pin_cc: pinCc, points: points });
+        break;
+      }
+      case 'addRepair': {
+        const cfg = config_().settings;
+        if (!cfg.repairs) return fail('Repair logs are switched off right now');
+        const bag = rows_('Bags').filter(function (b) { return b.id === p.bag_id && b.schleper_id === me.id; })[0];
+        if (!bag) return fail('You can only log repairs on bags in your own trunk');
+        if (!str_(p.title, 80) && !str_(p.story, 1000)) return fail('Add a title or tell the story');
+        const parts = (Array.isArray(p.parts) ? p.parts : String(p.parts || '').split(/[,;]/)).map(function (x) { return str_(x, 40); }).filter(String).slice(0, 10).join(', ');
+        const id = uid_('rp'), img = saveImage_(p.image_data, id);
+        append_('Repairs', { id: id, bag_id: bag.id, schleper_id: me.id, date: date_(p.date), title: str_(p.title, 80), story: str_(p.story, 1000), method: str_(p.method, 40), parts: parts,
+          image_url: img.url, image_file_id: img.id, points: cfg.repair_points + (img.url ? cfg.repair_photo_bonus : 0), created_at: now_() });
+        break;
+      }
+      case 'deleteRepair': {
+        const r = rows_('Repairs').filter(function (x) { return x.id === p.id && x.schleper_id === me.id; })[0];
+        if (r) { trashImage_(r.image_file_id); sheet_('Repairs').deleteRow(r._row); }
         break;
       }
       case 'vote': {
@@ -306,7 +418,7 @@ function translateUi_(lang, strings) {
 }
 
 /** Schlepers' posts, looked up by id so only text already in the sheet can be translated. */
-const TR_FIELDS = { schleper: ['Schlepers', ['bio']], schlep: ['Schleps', ['title', 'notes']], moment: ['Moments', ['title', 'note']], bag: ['Bags', ['notes']] };
+const TR_FIELDS = { schleper: ['Schlepers', ['bio']], schlep: ['Schleps', ['title', 'notes']], moment: ['Moments', ['title', 'note']], bag: ['Bags', ['notes']], repair: ['Repairs', ['title', 'story']] };
 function translateContent_(lang, items) {
   if (!LANG_RE.test(lang || '')) return [];
   items = (Array.isArray(items) ? items : []).slice(0, 40);
@@ -349,5 +461,7 @@ function authorize() {
   DriveApp.getFolderById(IMAGE_FOLDER_ID).getName();
   UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=x', { muteHttpExceptions: true });
   Logger.log('Translate check: ' + LanguageApp.translate('Where did your bag go?', 'en', 'es'));
+  Logger.log('Config sheet: ' + SpreadsheetApp.openById(CONFIG_SHEET_ID).getName());
+  Logger.log('Maps check (should be JP): ' + countryOf_(35.68, 139.69));
   Logger.log('Authorized. Sheets: ' + Object.keys(COLS).join(', '));
 }

@@ -22,7 +22,11 @@ export function setDemoMode(on) {
   location.replace(u.toString());
 }
 
-export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], scores: {}, myVotes: {}, me: null };
+// Mirrors the Settings and Levels tabs of the config sheet; the live backend sends the real values.
+export const DEFAULT_CONFIG = { demo_mode: false, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true,
+  pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: 'The whole world of schlepping', announcement: '',
+  levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 25 }, { name: 'Wanderer', min: 75 }, { name: 'Voyager', min: 200 }, { name: 'Nomad', min: 500 }, { name: 'Globetrotter', min: 1200 }, { name: 'Legend of the Trunk', min: 3000 }] };
+export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
 let idToken = null;
 export const setToken = (t) => { idToken = t; };
 export const hasToken = () => !!idToken;
@@ -31,7 +35,9 @@ function adopt(w) {
   const num = (v) => (v === '' || v == null ? null : Number(v));
   w.schlepers.forEach((s) => { s.home_lat = num(s.home_lat); s.home_lng = num(s.home_lng); });
   w.schleps.forEach((s) => { ['origin_lat', 'origin_lng', 'dest_lat', 'dest_lng'].forEach((k) => (s[k] = num(s[k]))); });
-  w.moments.forEach((m) => { m.lat = num(m.lat); m.lng = num(m.lng); });
+  w.moments.forEach((m) => { m.lat = num(m.lat); m.lng = num(m.lng); m.points = Number(m.points) || 0; });
+  w.repairs = (w.repairs || []).map((r) => ({ ...r, points: Number(r.points) || 0 }));
+  w.config = { ...DEFAULT_CONFIG, ...(w.config || {}) };
   Object.assign(world, w);
   return world;
 }
@@ -108,6 +114,7 @@ function snapshot() {
     scores[k] = (scores[k] || 0) + Number(v.value);
     if (demoMe && v.schleper_id === demoMe) myVotes[k] = Number(v.value);
   }
+  db.repairs = db.repairs || [];
   const { votes, ...pub } = db;
   const me = demoMe && db.schlepers.some((s) => s.id === demoMe) ? demoMe : null;
   return JSON.parse(JSON.stringify({ ...pub, scores, myVotes, me, signedIn: !!demoMe }));
@@ -156,7 +163,7 @@ function demoCall(action, p) {
       bag.nickname = str(p.nickname, 40); bag.places = cleanPlaces(p.places);
       break;
     }
-    case 'deleteBag': db.bags = db.bags.filter((b) => !(b.id === p.id && b.schleper_id === demoMe)); break;
+    case 'deleteBag': db.bags = db.bags.filter((b) => !(b.id === p.id && b.schleper_id === demoMe)); db.repairs = (db.repairs || []).filter((r) => r.bag_id !== p.id); break;
     case 'tagModel': {
       const m = db.models.find((x) => x.id === p.model_id);
       if (!m) return fail('Unknown model');
@@ -181,9 +188,28 @@ function demoCall(action, p) {
       if (!['note', 'pic', 'pin', 'date'].includes(p.kind)) return fail('Unknown moment type');
       const hasPt = p.lat !== '' && p.lat != null && isFinite(p.lat) && isFinite(p.lng);
       if (p.kind === 'pin' && !hasPt) return fail('A pin needs a place');
-      db.moments.push({ id: uid('mo'), schlep_id: s.id, kind: p.kind, title: str(p.title, 80), note: str(p.note, 500), date: str(p.date, 10), place: str(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: p.image_data || '', created_at: today() });
+      // Demo mode has no Google backend, so the browser supplies both country codes.
+      let proof = '', proof_cc = '', pin_cc = '', points = 0;
+      if (p.kind === 'pin') {
+        const pr = p.proof || {};
+        pin_cc = /^[A-Z]{2}$/.test(p.pin_cc || '') ? p.pin_cc : '';
+        if ((pr.source === 'gps' || pr.source === 'photo') && /^[A-Z]{2}$/.test(pr.cc || '')) { proof = pr.source; proof_cc = pr.cc; }
+        points = proof_cc && pin_cc && proof_cc === pin_cc ? DEFAULT_CONFIG.pin_points_in_country : DEFAULT_CONFIG.pin_points_elsewhere;
+      }
+      db.moments.push({ id: uid('mo'), schlep_id: s.id, kind: p.kind, title: str(p.title, 80), note: str(p.note, 500), date: str(p.date, 10), place: str(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: p.image_data || '', created_at: today(), proof, proof_cc, pin_cc, points });
       break;
     }
+    case 'addRepair': {
+      const bag = db.bags.find((b) => b.id === p.bag_id && b.schleper_id === demoMe);
+      if (!bag) return fail('You can only log repairs on bags in your own trunk');
+      if (!str(p.title, 80) && !str(p.story, 1000)) return fail('Add a title or tell the story');
+      const parts = (Array.isArray(p.parts) ? p.parts : String(p.parts || '').split(/[,;]/)).map((x) => str(x, 40)).filter(Boolean).slice(0, 10).join(', ');
+      db.repairs = db.repairs || [];
+      db.repairs.push({ id: uid('rp'), bag_id: bag.id, schleper_id: demoMe, date: str(p.date, 10), title: str(p.title, 80), story: str(p.story, 1000), method: str(p.method, 40), parts,
+        image_url: p.image_data || '', points: DEFAULT_CONFIG.repair_points + (p.image_data ? DEFAULT_CONFIG.repair_photo_bonus : 0), created_at: today() });
+      break;
+    }
+    case 'deleteRepair': db.repairs = (db.repairs || []).filter((r) => !(r.id === p.id && r.schleper_id === demoMe)); break;
     case 'vote': {
       if (!['bag', 'schlep'].includes(p.target_type) || ![1, -1].includes(p.value)) return fail('Bad vote');
       const i = db.votes.findIndex((v) => v.schleper_id === demoMe && v.target_type === p.target_type && v.target_id === p.target_id);
