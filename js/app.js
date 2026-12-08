@@ -5,6 +5,7 @@ import { createMap } from './map.js';
 import { prepareBagPhoto } from './cutout.js';
 import { photoGps } from './exif.js';
 import { startPixelSave } from './saveanim.js';
+import { startScanLoop } from './scanloop.js';
 import { searchCities, CITIES } from './data/cities.js';
 import { slug } from './data/catalog.js';
 import { CATEGORIES } from './data/catalog.js';
@@ -691,12 +692,15 @@ function openBagForm() {
   const prep = async () => {
     const file = form.photo.files[0], box = $('.preview', form); if (!file) return;
     busy = true; box.innerHTML = `<span class="note" id="photo-status">${esc(t('Looks great, sprucing it up a bit…'))}</span>`;
+    // Scan-line loop over their own photo while the background is cleaned up.
+    const loop = form.cut.checked ? startScanLoop(box, file) : null;
     try {
       // One friendly line for the whole cutout; the technical steps stay out of sight.
       const r = await prepareBagPhoto(file, { cutout: form.cut.checked });
+      if (loop) loop.stop();
       photo = r.dataUrl;
       box.innerHTML = `<img src="${r.dataUrl}" alt="${esc(t('Bag photo preview'))}">${r.error ? `<span class="note">${esc(t('Using your photo as it is.'))}</span>` : ''}`;
-    } catch (e) { photo = null; box.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+    } catch (e) { if (loop) loop.stop(); photo = null; box.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
     busy = false;
   };
   form.photo.addEventListener('change', () => { if (form.photo.files[0]) chooser.reset(); });

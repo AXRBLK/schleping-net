@@ -278,3 +278,7 @@ label.date-only input { max-width: 220px; }
 .credit { position: absolute; right: 4px; bottom: 2px; font: 9px var(--mono); color: #777; text-decoration: none; background: rgba(255,255,255,.85); padding: 0 4px; }
 .credit:hover { color: #111; text-decoration: underline; }
 .thumb img.catalog { background: #fff; }
+
+/* ---------- scan-line loop while a photo is cleaned up ---------- */
+.preview { gap: 10px; }
+.scan-loop { width: 216px; height: 216px; image-rendering: pixelated; border: 1px solid var(--line); background: repeating-conic-gradient(var(--checker) 0 25%, transparent 0 50%) 0 0 / 24px 24px; }
