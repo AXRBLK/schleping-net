@@ -1,0 +1,190 @@
+// Wireframe globe on a 2D canvas (orthographic projection via d3-geo).
+// Layers: graticule, coastlines + borders, schlep arcs, schleper/destination points.
+/* global d3 */
+const RAD = Math.PI / 180;
+const LAND_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json';
+
+// Minimal TopoJSON decode: every arc becomes one line (coastlines and borders).
+export function topoArcsToLines(topo) {
+  const [sx, sy] = topo.transform ? topo.transform.scale : [1, 1];
+  const [tx, ty] = topo.transform ? topo.transform.translate : [0, 0];
+  return topo.arcs.map((arc) => {
+    let x = 0, y = 0;
+    return arc.map(([dx, dy]) => (topo.transform ? [(x += dx) * sx + tx, (y += dy) * sy + ty] : [dx, dy]));
+  });
+}
+
+// Google Maps zoom level that matches a globe scale k (px per radian) at a latitude.
+export const zoomForScale = (k, lat) => Math.log2((k * 2 * Math.PI * Math.cos(lat * RAD)) / 256);
+export const scaleForZoom = (z, lat) => (256 * 2 ** z) / (2 * Math.PI * Math.cos(lat * RAD));
+
+export function createGlobe(canvas, opts = {}) {
+  const ctx = canvas.getContext('2d');
+  const projection = d3.geoOrthographic().clipAngle(90).precision(0.4);
+  const path = d3.geoPath(projection, ctx);
+  const graticule = d3.geoGraticule().step([15, 15])();
+  const fine = d3.geoGraticule().step([5, 5])();
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let W = 0, H = 0, dpr = 1, baseK = 200, k = 200, rot = [20, -18];
+  let land = null, points = [], arcs = [], hoverId = null, theme = {};
+  let dirty = true, lastInput = 0, anim = null, arcT0 = performance.now(), running = true;
+  const maxZoom = () => (opts.maxZoom ? opts.maxZoom() : 7.5);
+
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+    theme = { wire: v('--wire'), wireFine: v('--wire-fine'), land: v('--land'), sphere: v('--sphere'), rim: v('--rim'), neon: v('--neon'), ink: v('--ink'), dim: v('--dim'), bg: v('--bg'), font: v('--mono') };
+    dirty = true;
+  }
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const first = W === 0;
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const nb = Math.min(W, H) * 0.42;
+    k = first ? nb : (k / baseK) * nb;
+    baseK = nb; dirty = true;
+  }
+  const center = () => [-rot[0], -rot[1]];
+  const visible = (lng, lat) => d3.geoDistance([lng, lat], center()) < Math.PI / 2 - 0.02;
+  const kMax = () => scaleForZoom(maxZoom(), -rot[1]);
+  const clampK = (v) => Math.max(baseK * 0.8, Math.min(kMax(), v));
+
+  function draw(now) {
+    const zoomRatio = k / baseK;
+    projection.translate([W / 2, H / 2]).scale(k).rotate([rot[0], rot[1], 0]);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+    ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = theme.sphere; ctx.fill();
+    if (zoomRatio > 3) { ctx.beginPath(); path(fine); ctx.strokeStyle = theme.wireFine; ctx.lineWidth = 0.5; ctx.stroke(); }
+    ctx.beginPath(); path(graticule); ctx.strokeStyle = theme.wire; ctx.lineWidth = 0.7; ctx.stroke();
+    if (land) { ctx.beginPath(); path(land); ctx.strokeStyle = theme.land; ctx.lineWidth = 0.9; ctx.stroke(); }
+    ctx.beginPath(); path({ type: 'Sphere' }); ctx.strokeStyle = theme.rim; ctx.lineWidth = 1.4; ctx.stroke();
+
+    // arcs: faint for the whole world, glowing and drawn-in for the focused schleper
+    const t = reduceMotion ? 1 : Math.min(1, (now - arcT0) / 1100);
+    for (const a of arcs) {
+      const interp = d3.geoInterpolate(a.from, a.to), n = 48, upto = a.strong ? Math.max(1, Math.round(n * easeOut(t))) : n;
+      const coords = []; for (let i = 0; i <= upto; i++) coords.push(interp(i / n));
+      ctx.beginPath(); path({ type: 'LineString', coordinates: coords });
+      if (a.strong) {
+        ctx.save(); ctx.strokeStyle = theme.neon; ctx.shadowColor = theme.neon; ctx.shadowBlur = a.hot ? 18 : 10; ctx.lineWidth = a.hot ? 2.6 : 1.7; ctx.stroke(); ctx.restore();
+      } else { ctx.save(); ctx.globalAlpha = 0.28; ctx.strokeStyle = theme.neon; ctx.lineWidth = 0.8; ctx.stroke(); ctx.restore(); }
+    }
+    if (t < 1 && arcs.some((a) => a.strong)) dirty = true;
+
+    // points
+    for (const p of points) {
+      if (!visible(p.lng, p.lat)) { p._xy = null; continue; }
+      const xy = projection([p.lng, p.lat]); p._xy = xy;
+      const r = p.r || 4, hot = p.id === hoverId || p.selected;
+      ctx.save(); ctx.globalAlpha = p.dim ? 0.22 : 1;
+      if (p.kind === 'home') {
+        ctx.beginPath(); ctx.arc(xy[0], xy[1], r + (hot ? 5 : 3), 0, 7); ctx.strokeStyle = theme.neon; ctx.lineWidth = 1; ctx.globalAlpha *= hot ? 0.9 : 0.45; ctx.stroke();
+        ctx.globalAlpha = p.dim ? 0.22 : 1;
+        ctx.beginPath(); ctx.arc(xy[0], xy[1], r, 0, 7); ctx.fillStyle = theme.neon; ctx.shadowColor = theme.neon; ctx.shadowBlur = hot ? 16 : 8; ctx.fill();
+      } else if (p.kind === 'pin') {
+        ctx.beginPath(); ctx.rect(xy[0] - 3.5, xy[1] - 3.5, 7, 7); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = theme.neon; ctx.lineWidth = 1.5; ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.arc(xy[0], xy[1], r, 0, 7); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = theme.neon; ctx.lineWidth = 1.5; ctx.stroke();
+      }
+      ctx.restore();
+      if (p.label && (hot || p.showLabel || (zoomRatio > 2.2 && !p.dim))) {
+        ctx.font = `${hot ? 600 : 500} 11px ${theme.font}`;
+        const tw = ctx.measureText(p.label).width, lx = xy[0] + r + 8, ly = xy[1] + 4;
+        ctx.fillStyle = theme.bg; ctx.globalAlpha = 0.78; ctx.fillRect(lx - 4, ly - 12, tw + 8, 17); ctx.globalAlpha = 1;
+        ctx.fillStyle = hot ? theme.neon : theme.ink; ctx.fillText(p.label, lx, ly);
+      }
+    }
+  }
+  const easeOut = (x) => 1 - (1 - x) ** 3;
+
+  function frame(now) {
+    if (!running) return;
+    if (anim) {
+      const u = Math.min(1, (now - anim.t0) / anim.ms), e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
+      const c = anim.path(e); rot = [-c[0], -c[1]];
+      k = Math.exp(anim.k0 + (anim.k1 - anim.k0) * e);
+      dirty = true;
+      if (u >= 1) { const done = anim.done; anim = null; emitZoom(); if (done) done(); }
+    } else if (!reduceMotion && opts.autoRotate && opts.autoRotate() && now - lastInput > 5000 && k < baseK * 1.3) {
+      rot[0] += 0.035; dirty = true;
+    }
+    if (dirty) { dirty = false; draw(now); }
+    requestAnimationFrame(frame);
+  }
+
+  function emitZoom() { if (opts.onZoom) opts.onZoom(zoomForScale(k, -rot[1]), center()); }
+
+  function hit(x, y) {
+    let best = null, bd = 1e9;
+    for (const p of points) {
+      if (!p._xy || p.kind === 'dest' && !p.pick) continue;
+      const d = Math.hypot(p._xy[0] - x, p._xy[1] - y);
+      if (d < Math.max((p.r || 4) + 7, 13) && d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
+  // ---- input: drag to spin, wheel / pinch to zoom, click to pick ----
+  const ptrs = new Map(); let moved = 0, pinch0 = null;
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.offsetX, e.offsetY]); moved = 0; anim = null; lastInput = performance.now(); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k }; } });
+  canvas.addEventListener('pointermove', (e) => {
+    const prev = ptrs.get(e.pointerId);
+    if (!prev) { const p = hit(e.offsetX, e.offsetY), id = p ? p.id : null; if (id !== hoverId) { hoverId = id; canvas.style.cursor = p ? 'pointer' : 'grab'; dirty = true; } return; }
+    lastInput = performance.now();
+    if (ptrs.size === 2 && pinch0) {
+      ptrs.set(e.pointerId, [e.offsetX, e.offsetY]);
+      const [a, b] = [...ptrs.values()];
+      k = clampK(pinch0.k * (Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch0.d)); dirty = true; emitZoom(); return;
+    }
+    const dx = e.offsetX - prev[0], dy = e.offsetY - prev[1]; moved += Math.abs(dx) + Math.abs(dy);
+    rot[0] += (dx / k) / RAD; rot[1] = Math.max(-85, Math.min(85, rot[1] - (dy / k) / RAD));
+    ptrs.set(e.pointerId, [e.offsetX, e.offsetY]); dirty = true;
+  });
+  const up = (e) => {
+    const had = ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = null;
+    if (had && moved < 6 && e.type === 'pointerup') { const p = hit(e.offsetX, e.offsetY); if (opts.onPick) opts.onPick(p || null); }
+    if (had) emitZoom();
+  };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault(); anim = null; lastInput = performance.now();
+    k = clampK(k * Math.exp(-e.deltaY * 0.0016)); dirty = true; emitZoom();
+  }, { passive: false });
+  canvas.addEventListener('dblclick', (e) => { const ll = projection.invert([e.offsetX, e.offsetY]); if (ll && isFinite(ll[0])) api.flyTo(ll, k * 2.2, 600); });
+  new ResizeObserver(resize).observe(canvas);
+
+  const api = {
+    setData(p, a) { points = p; arcs = a; arcT0 = performance.now(); dirty = true; },
+    setTheme: readTheme,
+    flyTo(lngLat, k1, ms = 1300, done) {
+      lastInput = performance.now();
+      const dist = d3.geoDistance(center(), lngLat);
+      anim = { t0: performance.now(), ms: reduceMotion ? 1 : Math.max(450, ms * Math.min(1, 0.35 + dist / 2)), path: d3.geoInterpolate(center(), lngLat), k0: Math.log(k), k1: Math.log(clampK(k1 || k)), done };
+    },
+    setView(lngLat, zoom) { rot = [-lngLat[0], -lngLat[1]]; k = clampK(scaleForZoom(zoom, lngLat[1])); anim = null; dirty = true; },
+    home(done) { api.flyTo(center(), baseK, 900, done); },
+    zoomBy(f) { api.flyTo(center(), k * f, 350); },
+    fit(lngLats) {
+      if (!lngLats.length) return;
+      const c = d3.geoCentroid({ type: 'MultiPoint', coordinates: lngLats });
+      const far = Math.max(...lngLats.map((p) => d3.geoDistance(c, p)));
+      const want = far > 1.25 ? baseK : Math.min(baseK * 3.2, (Math.min(W, H) * 0.36) / Math.max(Math.sin(far), 0.12));
+      api.flyTo(isFinite(c[0]) ? c : lngLats[0], Math.max(baseK, want));
+    },
+    get baseScale() { return baseK; },
+    get scale() { return k; },
+    center,
+    pause(v) { const was = running; running = !v; if (!was && running) { dirty = true; requestAnimationFrame(frame); } },
+    redraw() { dirty = true; },
+  };
+
+  readTheme(); resize(); requestAnimationFrame(frame);
+  fetch(LAND_URL).then((r) => r.json()).then((topo) => { land = { type: 'MultiLineString', coordinates: topoArcsToLines(topo) }; dirty = true; })
+    .catch(() => { /* no coastlines: the graticule globe still works */ });
+  return api;
+}

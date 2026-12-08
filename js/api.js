@@ -1,0 +1,147 @@
+// Data layer. One interface, two backends:
+//   remote: Google Apps Script web app in front of the "Schleping.Net Database" sheet
+//   demo:   in-browser sample world (used whenever config.API_URL is empty)
+// Both answer call(action, payload) with a full "world" snapshot, which keeps the
+// client simple at MVP scale. Mirror any rule change here in backend/Code.gs.
+import { demoWorld } from './data/seed.js';
+import { slug } from './data/catalog.js';
+
+const CFG = window.SCHLEP_CONFIG || {};
+export const DEMO = !CFG.API_URL;
+
+export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], scores: {}, myVotes: {}, me: null };
+let idToken = null;
+export const setToken = (t) => { idToken = t; };
+export const hasToken = () => !!idToken;
+
+function adopt(w) {
+  const num = (v) => (v === '' || v == null ? null : Number(v));
+  w.schlepers.forEach((s) => { s.home_lat = num(s.home_lat); s.home_lng = num(s.home_lng); });
+  w.schleps.forEach((s) => { ['origin_lat', 'origin_lng', 'dest_lat', 'dest_lng'].forEach((k) => (s[k] = num(s[k]))); });
+  w.moments.forEach((m) => { m.lat = num(m.lat); m.lng = num(m.lng); });
+  Object.assign(world, w);
+  return world;
+}
+
+export async function call(action, payload = {}) {
+  const res = DEMO ? demoCall(action, payload) : await remoteCall(action, payload);
+  if (!res.ok) throw new Error(res.error || 'Something went wrong');
+  return adopt(res.world);
+}
+
+async function remoteCall(action, payload) {
+  // text/plain keeps this a "simple" CORS request, which Apps Script web apps require.
+  const r = await fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, payload, idToken }), redirect: 'follow' });
+  if (!r.ok) throw new Error('Backend returned HTTP ' + r.status);
+  return r.json();
+}
+
+/* ---------------- demo backend ---------------- */
+const LS = 'schleping.demo.v1';
+let db = null, demoMe = null;
+function loadDemo() {
+  db = demoWorld();
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS) || 'null');
+    if (saved && saved.db) { db = saved.db; demoMe = saved.me; }
+  } catch (e) { /* storage unavailable: stay in memory */ }
+}
+function saveDemo() { try { localStorage.setItem(LS, JSON.stringify({ db, me: demoMe })); } catch (e) { /* ignore */ } }
+export function resetDemo() { try { localStorage.removeItem(LS); } catch (e) { /* ignore */ } db = null; demoMe = null; }
+export function demoSignIn() { if (!db) loadDemo(); demoMe = demoMe || 's_you'; saveDemo(); }
+export function demoSignOut() { demoMe = null; saveDemo(); }
+
+const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 10);
+const today = () => new Date().toISOString().slice(0, 10);
+const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+export const cleanTags = (v) => [...new Set(String(v || '').split(',').map((t) => slug(t)).filter(Boolean))].slice(0, 8).join(',');
+
+function snapshot() {
+  const scores = {}, myVotes = {};
+  for (const v of db.votes) {
+    const k = v.target_type + ':' + v.target_id;
+    scores[k] = (scores[k] || 0) + Number(v.value);
+    if (demoMe && v.schleper_id === demoMe) myVotes[k] = Number(v.value);
+  }
+  const { votes, ...pub } = db;
+  const me = demoMe && db.schlepers.some((s) => s.id === demoMe) ? demoMe : null;
+  return JSON.parse(JSON.stringify({ ...pub, scores, myVotes, me, signedIn: !!demoMe }));
+}
+
+function demoCall(action, p) {
+  if (!db) loadDemo();
+  const fail = (error) => ({ ok: false, error });
+  if (action !== 'world') {
+    if (!demoMe) return fail('Sign in first');
+    const meRow = db.schlepers.find((s) => s.id === demoMe);
+    if (!meRow && action !== 'saveProfile') return fail('Set your home base first');
+  }
+  switch (action) {
+    case 'world': break;
+    case 'saveProfile': {
+      const handle = str(p.handle, 20).toLowerCase();
+      if (!/^[a-z0-9_]{3,20}$/.test(handle)) return fail('Handle must be 3 to 20 letters, numbers or underscores');
+      if (db.schlepers.some((s) => s.handle === handle && s.id !== demoMe)) return fail('That handle is taken');
+      if (!str(p.home_city, 80) || !isFinite(p.home_lat) || !isFinite(p.home_lng) || p.home_lat === '' || p.home_lat == null) return fail('Pick a home base');
+      let row = db.schlepers.find((s) => s.id === demoMe);
+      if (!row) { row = { id: demoMe, avatar_url: '', created_at: today() }; db.schlepers.push(row); }
+      Object.assign(row, { handle, display_name: str(p.display_name, 40) || handle, bio: str(p.bio, 200), home_city: str(p.home_city, 80), home_lat: Number(p.home_lat), home_lng: Number(p.home_lng) });
+      break;
+    }
+    case 'addBag': {
+      const bn = str(p.brand_name, 60), mn = str(p.model_name, 80);
+      if (!bn || !mn) return fail('Brand and model are required');
+      let brand = db.brands.find((b) => b.name.toLowerCase() === bn.toLowerCase());
+      if (!brand) { brand = { id: uid('br'), name: bn, created_by: demoMe, created_at: today() }; db.brands.push(brand); }
+      let model = db.models.find((m) => m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase());
+      if (!model) { model = { id: uid('md'), brand_id: brand.id, name: mn, category: str(p.category, 30) || 'other', style_tags: cleanTags(p.style_tags), created_by: demoMe, created_at: today() }; db.models.push(model); }
+      db.bags.push({ id: uid('bag'), schleper_id: demoMe, model_id: model.id, nickname: str(p.nickname, 40), notes: str(p.notes, 300), image_url: p.image_data || '', created_at: today() });
+      break;
+    }
+    case 'deleteBag': db.bags = db.bags.filter((b) => !(b.id === p.id && b.schleper_id === demoMe)); break;
+    case 'tagModel': {
+      const m = db.models.find((x) => x.id === p.model_id);
+      if (!m) return fail('Unknown model');
+      m.style_tags = cleanTags([m.style_tags, p.tag].join(','));
+      break;
+    }
+    case 'addSchlep': {
+      const ok = ['origin_lat', 'origin_lng', 'dest_lat', 'dest_lng'].every((k) => p[k] !== '' && p[k] != null && isFinite(p[k]));
+      if (!ok || !str(p.origin_city, 80) || !str(p.dest_city, 80)) return fail('Pick an origin and a destination');
+      const mine = new Set(db.bags.filter((b) => b.schleper_id === demoMe).map((b) => b.id));
+      db.schleps.push({ id: uid('sch'), schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${p.dest_city}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng), dest_city: str(p.dest_city, 80), dest_lat: Number(p.dest_lat), dest_lng: Number(p.dest_lng), start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: today() });
+      break;
+    }
+    case 'deleteSchlep': {
+      const s = db.schleps.find((x) => x.id === p.id && x.schleper_id === demoMe);
+      if (s) { db.schleps = db.schleps.filter((x) => x !== s); db.moments = db.moments.filter((m) => m.schlep_id !== s.id); }
+      break;
+    }
+    case 'addMoment': {
+      const s = db.schleps.find((x) => x.id === p.schlep_id && x.schleper_id === demoMe);
+      if (!s) return fail('You can only add to your own schleps');
+      if (!['note', 'pic', 'pin', 'date'].includes(p.kind)) return fail('Unknown moment type');
+      const hasPt = p.lat !== '' && p.lat != null && isFinite(p.lat) && isFinite(p.lng);
+      if (p.kind === 'pin' && !hasPt) return fail('A pin needs a place');
+      db.moments.push({ id: uid('mo'), schlep_id: s.id, kind: p.kind, title: str(p.title, 80), note: str(p.note, 500), date: str(p.date, 10), place: str(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: p.image_data || '', created_at: today() });
+      break;
+    }
+    case 'vote': {
+      if (!['bag', 'schlep'].includes(p.target_type) || ![1, -1].includes(p.value)) return fail('Bad vote');
+      const i = db.votes.findIndex((v) => v.schleper_id === demoMe && v.target_type === p.target_type && v.target_id === p.target_id);
+      const prev = i >= 0 ? Number(db.votes[i].value) : 0;
+      if (i >= 0) db.votes.splice(i, 1);
+      if (prev !== p.value) db.votes.push({ id: uid('v'), schleper_id: demoMe, target_type: p.target_type, target_id: p.target_id, value: p.value, created_at: today() });
+      break;
+    }
+    case 'follow': {
+      if (p.followee_id === demoMe) return fail('You cannot follow yourself');
+      const i = db.follows.findIndex((f) => f.follower_id === demoMe && f.followee_id === p.followee_id);
+      if (i >= 0) db.follows.splice(i, 1); else db.follows.push({ id: uid('f'), follower_id: demoMe, followee_id: p.followee_id, created_at: today() });
+      break;
+    }
+    default: return fail('Unknown action');
+  }
+  if (action !== 'world') saveDemo();
+  return { ok: true, world: snapshot() };
+}

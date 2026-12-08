@@ -1,0 +1,231 @@
+/**
+ * Schleping.Net API: a Google Apps Script web app in front of the
+ * "Schleping.Net Database" spreadsheet and the "Bag Images" Drive folder.
+ *
+ * Deploy: Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.
+ * Script property required: GOOGLE_CLIENT_ID (the OAuth web client ID the site signs in with).
+ *
+ * Every request is POST {action, payload, idToken}; every answer is {ok, world} or {ok:false, error}.
+ * The rules here mirror the demo backend in js/api.js. Change both together.
+ */
+const SHEET_ID = '1wS0zwwYd-dQtFZ83-Dz3olk-oUqwnZm8HY7bqsJyOu0';
+const IMAGE_FOLDER_ID = '1nEgIZNB6hZ2sYyYePi5XkkON7C66zidl';
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+const COLS = {
+  Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at'],
+  Brands: ['id', 'name', 'created_by', 'created_at'],
+  Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at'],
+  Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at'],
+  Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at'],
+  Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at'],
+  Votes: ['id', 'schleper_id', 'target_type', 'target_id', 'value', 'created_at'],
+  Follows: ['id', 'follower_id', 'followee_id', 'created_at'],
+};
+// Columns that never leave the server.
+const PRIVATE = { Schlepers: ['google_sub', 'email'], Bags: ['image_file_id'], Moments: ['image_file_id'] };
+
+function doGet() { return json_(handle_({ action: 'world' })); }
+function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request' }); }
+  try { return json_(handle_(req)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
+}
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ---------- auth: verify the Google ID token on every signed-in request ---------- */
+function verify_(idToken) {
+  if (!idToken) return null;
+  const clientId = PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID');
+  if (!clientId) throw new Error('Backend is missing the GOOGLE_CLIENT_ID script property');
+  const cache = CacheService.getScriptCache();
+  const key = 'tok_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken));
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Sign in again (session expired)');
+  const t = JSON.parse(res.getContentText());
+  const issOk = t.iss === 'accounts.google.com' || t.iss === 'https://accounts.google.com';
+  if (t.aud !== clientId || !issOk || Number(t.exp) * 1000 < Date.now()) throw new Error('Sign in again (token not valid for this site)');
+  const who = { sub: t.sub, email: t.email || '', name: t.name || '', picture: t.picture || '' };
+  const ttl = Math.max(1, Math.min(300, Math.floor(Number(t.exp) - Date.now() / 1000)));
+  cache.put(key, JSON.stringify(who), ttl);
+  return who;
+}
+
+/* ---------- sheet helpers ---------- */
+let ss_ = null;
+function sheet_(name) { ss_ = ss_ || SpreadsheetApp.openById(SHEET_ID); return ss_.getSheetByName(name); }
+function rows_(name) {
+  const sh = sheet_(name), last = sh.getLastRow(), cols = COLS[name];
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, cols.length).getDisplayValues().map(function (r, i) {
+    const o = { _row: i + 2 };
+    cols.forEach(function (c, j) { o[c] = r[j]; });
+    return o;
+  });
+}
+// Stop user text from ever being read as a formula, and keep everything as text.
+function cell_(v) { v = v == null ? '' : String(v); return /^[=+\-@']/.test(v) || /^\d/.test(v) ? "'" + v : v; }
+function append_(name, o) { sheet_(name).appendRow(COLS[name].map(function (c) { return cell_(o[c]); })); }
+function update_(name, o) { sheet_(name).getRange(o._row, 1, 1, COLS[name].length).setValues([COLS[name].map(function (c) { return cell_(o[c]); })]); }
+function remove_(name, pred) { rows_(name).filter(pred).map(function (r) { return r._row; }).sort(function (a, b) { return b - a; }).forEach(function (n) { sheet_(name).deleteRow(n); }); }
+
+const uid_ = function (p) { return p + '_' + Utilities.getUuid().replace(/-/g, '').slice(0, 12); };
+const now_ = function () { return new Date().toISOString(); };
+const str_ = function (v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max); };
+const num_ = function (v) { return v !== '' && v != null && isFinite(v); };
+const geo_ = function (lat, lng) { return num_(lat) && num_(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180; };
+function slug_(s) { return String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function tags_(v) {
+  const seen = {}, out = [];
+  String(v || '').split(',').map(slug_).forEach(function (t) { if (t && !seen[t] && out.length < 8) { seen[t] = 1; out.push(t.slice(0, 24)); } });
+  return out.join(',');
+}
+
+/* ---------- images: data URL in, public Drive thumbnail URL out ---------- */
+function saveImage_(dataUrl, name) {
+  if (!dataUrl) return { url: '', id: '' };
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!m) throw new Error('Unsupported image');
+  const bytes = Utilities.base64Decode(m[2]);
+  if (bytes.length > MAX_IMAGE_BYTES) throw new Error('Image is too large (3 MB max after processing)');
+  const file = DriveApp.getFolderById(IMAGE_FOLDER_ID).createFile(Utilities.newBlob(bytes, m[1], name + '.' + m[1].split('/')[1]));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return { url: 'https://lh3.googleusercontent.com/d/' + file.getId() + '=w1000', id: file.getId() };
+}
+function trashImage_(id) { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* already gone */ } } }
+
+/* ---------- the world snapshot every response carries ---------- */
+function world_(meId, signedIn) {
+  const w = {};
+  ['Schlepers', 'Brands', 'Models', 'Bags', 'Schleps', 'Moments', 'Follows'].forEach(function (name) {
+    const hide = PRIVATE[name] || [];
+    w[name.toLowerCase()] = rows_(name).map(function (r) {
+      const o = {};
+      COLS[name].forEach(function (c) { if (hide.indexOf(c) < 0) o[c] = r[c]; });
+      return o;
+    });
+  });
+  w.scores = {}; w.myVotes = {};
+  rows_('Votes').forEach(function (v) {
+    const k = v.target_type + ':' + v.target_id;
+    w.scores[k] = (w.scores[k] || 0) + Number(v.value);
+    if (meId && v.schleper_id === meId) w.myVotes[k] = Number(v.value);
+  });
+  w.me = meId || null; w.signedIn = !!signedIn;
+  return w;
+}
+
+function handle_(req) {
+  const action = String(req.action || ''), p = req.payload || {};
+  const who = verify_(req.idToken);
+  if (action === 'world') {
+    const mine = who ? rows_('Schlepers').filter(function (s) { return s.google_sub === who.sub; })[0] : null;
+    return { ok: true, world: world_(mine && mine.id, !!who) };
+  }
+  if (!who) return { ok: false, error: 'Sign in first' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const schlepers = rows_('Schlepers');
+    let me = schlepers.filter(function (s) { return s.google_sub === who.sub; })[0];
+    if (!me && action !== 'saveProfile') return { ok: false, error: 'Set your home base first' };
+    const fail = function (error) { return { ok: false, error: error }; };
+
+    switch (action) {
+      case 'saveProfile': {
+        const handle = str_(p.handle, 20).toLowerCase();
+        if (!/^[a-z0-9_]{3,20}$/.test(handle)) return fail('Handle must be 3 to 20 letters, numbers or underscores');
+        if (schlepers.some(function (s) { return s.handle === handle && s.google_sub !== who.sub; })) return fail('That handle is taken');
+        if (!str_(p.home_city, 80) || !geo_(p.home_lat, p.home_lng)) return fail('Pick a home base');
+        const patch = { handle: handle, display_name: str_(p.display_name, 40) || handle, bio: str_(p.bio, 200), home_city: str_(p.home_city, 80), home_lat: Number(p.home_lat), home_lng: Number(p.home_lng) };
+        if (me) { Object.assign(me, patch); update_('Schlepers', me); }
+        else { me = Object.assign({ id: uid_('s'), google_sub: who.sub, email: who.email, avatar_url: who.picture, created_at: now_() }, patch); append_('Schlepers', me); }
+        break;
+      }
+      case 'addBag': {
+        const bn = str_(p.brand_name, 60), mn = str_(p.model_name, 80);
+        if (!bn || !mn) return fail('Brand and model are required');
+        let brand = rows_('Brands').filter(function (b) { return b.name.toLowerCase() === bn.toLowerCase(); })[0];
+        if (!brand) { brand = { id: uid_('br'), name: bn, created_by: me.id, created_at: now_() }; append_('Brands', brand); }
+        let model = rows_('Models').filter(function (m) { return m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase(); })[0];
+        if (!model) { model = { id: uid_('md'), brand_id: brand.id, name: mn, category: str_(p.category, 30) || 'other', style_tags: tags_(p.style_tags), created_by: me.id, created_at: now_() }; append_('Models', model); }
+        const id = uid_('bag'), img = saveImage_(p.image_data, id);
+        append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_() });
+        break;
+      }
+      case 'deleteBag': {
+        const bag = rows_('Bags').filter(function (b) { return b.id === p.id && b.schleper_id === me.id; })[0];
+        if (bag) { trashImage_(bag.image_file_id); sheet_('Bags').deleteRow(bag._row); remove_('Votes', function (v) { return v.target_type === 'bag' && v.target_id === bag.id; }); }
+        break;
+      }
+      case 'tagModel': {
+        const model = rows_('Models').filter(function (m) { return m.id === p.model_id; })[0];
+        if (!model) return fail('Unknown model');
+        if (!rows_('Bags').some(function (b) { return b.model_id === model.id && b.schleper_id === me.id; })) return fail('You can only tag models in your own trunk');
+        model.style_tags = tags_(model.style_tags + ',' + p.tag); update_('Models', model);
+        break;
+      }
+      case 'addSchlep': {
+        if (!geo_(p.origin_lat, p.origin_lng) || !geo_(p.dest_lat, p.dest_lng) || !str_(p.origin_city, 80) || !str_(p.dest_city, 80)) return fail('Pick an origin and a destination');
+        const mine = {}; rows_('Bags').forEach(function (b) { if (b.schleper_id === me.id) mine[b.id] = 1; });
+        append_('Schleps', { id: uid_('sch'), schleper_id: me.id, title: str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + str_(p.dest_city, 80)), origin_city: str_(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng), dest_city: str_(p.dest_city, 80), dest_lat: Number(p.dest_lat), dest_lng: Number(p.dest_lng), start_date: date_(p.start_date), end_date: date_(p.end_date), bag_ids: String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','), notes: str_(p.notes, 500), created_at: now_() });
+        break;
+      }
+      case 'deleteSchlep': {
+        const s = rows_('Schleps').filter(function (x) { return x.id === p.id && x.schleper_id === me.id; })[0];
+        if (s) {
+          sheet_('Schleps').deleteRow(s._row);
+          rows_('Moments').filter(function (m) { return m.schlep_id === s.id; }).forEach(function (m) { trashImage_(m.image_file_id); });
+          remove_('Moments', function (m) { return m.schlep_id === s.id; });
+          remove_('Votes', function (v) { return v.target_type === 'schlep' && v.target_id === s.id; });
+        }
+        break;
+      }
+      case 'addMoment': {
+        const s = rows_('Schleps').filter(function (x) { return x.id === p.schlep_id && x.schleper_id === me.id; })[0];
+        if (!s) return fail('You can only add to your own schleps');
+        if (['note', 'pic', 'pin', 'date'].indexOf(p.kind) < 0) return fail('Unknown moment type');
+        const hasPt = geo_(p.lat, p.lng);
+        if (p.kind === 'pin' && !hasPt) return fail('A pin needs a place');
+        const id = uid_('mo'), img = saveImage_(p.kind === 'pic' ? p.image_data : '', id);
+        append_('Moments', { id: id, schlep_id: s.id, kind: p.kind, title: str_(p.title, 80), note: str_(p.note, 500), date: date_(p.date), place: str_(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: img.url, image_file_id: img.id, created_at: now_() });
+        break;
+      }
+      case 'vote': {
+        const value = Number(p.value);
+        if (['bag', 'schlep'].indexOf(p.target_type) < 0 || (value !== 1 && value !== -1)) return fail('Bad vote');
+        const table = p.target_type === 'bag' ? 'Bags' : 'Schleps';
+        if (!rows_(table).some(function (r) { return r.id === p.target_id; })) return fail('That no longer exists');
+        const prev = rows_('Votes').filter(function (v) { return v.schleper_id === me.id && v.target_type === p.target_type && v.target_id === p.target_id; })[0];
+        // One vote per schleper per item. Same arrow again clears it; the other arrow flips it.
+        if (prev && Number(prev.value) === value) sheet_('Votes').deleteRow(prev._row);
+        else if (prev) { prev.value = value; update_('Votes', prev); }
+        else append_('Votes', { id: uid_('v'), schleper_id: me.id, target_type: p.target_type, target_id: str_(p.target_id, 40), value: value, created_at: now_() });
+        break;
+      }
+      case 'follow': {
+        if (p.followee_id === me.id) return fail('You cannot follow yourself');
+        if (!schlepers.some(function (s) { return s.id === p.followee_id; })) return fail('Unknown schleper');
+        const prev = rows_('Follows').filter(function (f) { return f.follower_id === me.id && f.followee_id === p.followee_id; })[0];
+        if (prev) sheet_('Follows').deleteRow(prev._row);
+        else append_('Follows', { id: uid_('f'), follower_id: me.id, followee_id: p.followee_id, created_at: now_() });
+        break;
+      }
+      default: return fail('Unknown action');
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, world: world_(me.id, true) };
+  } finally { lock.releaseLock(); }
+}
+function date_(v) { v = str_(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
+
+/** Run once from the editor to grant Sheets, Drive and external-request permissions. */
+function authorize() {
+  SpreadsheetApp.openById(SHEET_ID).getName();
+  DriveApp.getFolderById(IMAGE_FOLDER_ID).getName();
+  UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=x', { muteHttpExceptions: true });
+  Logger.log('Authorized. Sheets: ' + Object.keys(COLS).join(', '));
+}

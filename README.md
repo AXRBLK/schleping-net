@@ -1,0 +1,53 @@
+# Schleping.Net
+
+Save your **bags** to your **trunk**, log your **schleps**, and see the whole world of schlepping on a wireframe globe.
+
+Static front end (GitHub Pages, no build step) + Google Sheets/Drive backend behind a small Apps Script API.
+
+## What the MVP does
+
+- **Globe to map**: a wireframe globe (canvas + d3-geo) that hands off to a styled Google Map once you zoom to city level, and back again when you zoom out.
+- **Schlepers**: Google Sign-In, a unique handle, and a required home base (city level only).
+- **Trunk**: look up brand and model from a crowdsourced catalog, or add a new one for everyone. Photos get their background cut out in the browser before upload.
+- **Schleps**: any origin to any destination, with dates, bags carried and notes. Add notes, pictures, map pins and significant dates to a schlep afterwards. Lines draw in neon green.
+- **Votes**: Reddit-style up/down on bags and schleps. One vote per schleper per item; the same arrow again clears it.
+- **Kindred schlepers**: similarity = 3 points per identical model, 1 per shared brand, 1 per shared style tag. Click any brand, model or tag chip to light up everyone who carries it.
+- **Follow** other schlepers. **Light and dark mode** (follows the system setting until you pick one).
+
+With `API_URL` empty the site runs in **demo mode**: fictional sample schlepers, changes saved only in the browser.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `index.html`, `css/`, `js/` | The site. `js/app.js` UI, `js/globe.js` globe, `js/map.js` Google Maps, `js/api.js` data layer + demo backend, `js/cutout.js` photo pipeline |
+| `js/config.js` | The three values you fill in (below) |
+| `js/data/` | Starter bag catalog, city gazetteer, demo world |
+| `backend/Code.gs` | Apps Script API. Mirrors the rules in `js/api.js`; change both together |
+| `vendor/` | d3-array and d3-geo (ISC) |
+
+## Going live
+
+Backend files already exist in Google Drive (ab@xerophytelabs.dev), folder **Schleping.Net**:
+`Schleping.Net Database` (spreadsheet, one tab per table, catalog pre-seeded) and `Bag Images` (uploads).
+
+1. **Google Cloud project** (console.cloud.google.com, signed in as ab@xerophytelabs.dev)
+   - Enable **Maps JavaScript API** and **Geocoding API**. Create an API key, restrict it to those two APIs and to the HTTP referrer of the site (for example `https://axrblk.github.io/*`).
+   - Create an **OAuth client ID** of type *Web application*. Authorised JavaScript origins: the site origin (for example `https://axrblk.github.io`) and `http://localhost:8000` for local work.
+2. **Apps Script** (script.google.com, same account)
+   - New project named `Schleping.Net API`, paste in `backend/Code.gs`.
+   - Project Settings > Script properties: `GOOGLE_CLIENT_ID` = the OAuth client ID from step 1.
+   - Run `authorize` once and accept the permissions.
+   - Deploy > New deployment > Web app. Execute as **Me**, access **Anyone**. Copy the `/exec` URL.
+3. **`js/config.js`**: fill in `API_URL`, `GOOGLE_CLIENT_ID`, `MAPS_API_KEY`. All three are public values by design; the restrictions in step 1 are what protect them.
+4. **GitHub Pages**: Settings > Pages > Deploy from branch `main`, root.
+
+Run locally with `python3 -m http.server 8000` and open http://localhost:8000.
+
+## Known limits (deliberate for an MVP)
+
+- **Sheets as a database**: every response sends the whole world. Fine for hundreds of schlepers, not thousands. Apps Script also caps daily runtime and allows about 30 simultaneous executions.
+- **Background removal** uses `@imgly/background-removal`, which is **AGPL-3.0**. That is fine while this repo is public. If the code ever goes private, swap the library or buy a licence. First use downloads a model of tens of MB.
+- **Public data**: profiles, trunks and schleps are readable by anyone. Emails and Google account IDs stay in the sheet and are never sent to the browser.
+- **No moderation tools yet**: remove bad rows directly in the sheet.
+- **Trading bags** is not built. The follow graph and the catalog are the groundwork for it.
