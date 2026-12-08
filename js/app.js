@@ -6,6 +6,7 @@ import { prepareBagPhoto } from './cutout.js';
 import { photoGps } from './exif.js';
 import { startPixelSave } from './saveanim.js';
 import { startScanLoop } from './scanloop.js';
+import { mountLogo } from './logo.js';
 import { searchCities, CITIES } from './data/cities.js';
 import { slug } from './data/catalog.js';
 import { CATEGORIES } from './data/catalog.js';
@@ -19,7 +20,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const safeImg = (u) => (/^https:\/\//.test(u || '') || /^data:image\/(png|jpeg|webp);base64,/.test(u || '') ? u : '');
 
 const state = { sel: null, hot: null, cityList: null, filter: null, tab: 'schleps', flat: false, theme: 'night', signedIn: false, orig: new Set() };
-let globe, mapApi = null;
+let globe, mapApi = null, logo = null;
 
 /* ---------------- lookups ---------------- */
 const by = (arr) => { const m = new Map(); arr.forEach((x) => m.set(x.id, x)); return m; };
@@ -488,7 +489,7 @@ function setLanguage(code) {
   state.orig.clear();
   setUiLang(code);
   render();
-  if (code !== 'en' && !translationOn()) toast(DEMO ? 'Translation turns on once the Schleping.Net backend is live. Showing English for now.' : 'Translation is unavailable right now. Showing English.');
+  if (code !== 'en' && !translationOn()) toast('Translation is unavailable right now. Showing English.');
 }
 // A signed-in schleper's saved language wins over this browser's.
 function adoptProfileLang() {
@@ -1111,6 +1112,7 @@ function onPick(p) {
 
 function setTheme(th) {
   state.theme = th; document.documentElement.dataset.theme = th;
+  if (logo) logo.refresh();
   try { localStorage.setItem('schlep.theme', th); } catch (e) { /* ignore */ }
   globe.setTheme(); renderTop();
   if (mapApi) { const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
@@ -1119,6 +1121,7 @@ function setTheme(th) {
 
 /* ---------------- boot ---------------- */
 async function boot() {
+  try { logo = mountLogo($('#logo-mark')); } catch (e) { /* the mark is decoration */ }
   // Light ("paper") or dark ("night"): saved choice first, then the system setting.
   let saved = null; try { saved = localStorage.getItem('schlep.theme'); } catch (e) { /* ignore */ }
   state.theme = saved || (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'paper' : 'night');

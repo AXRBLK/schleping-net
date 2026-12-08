@@ -3,16 +3,16 @@
 // t('English text')  App text. Missing translations are collected, fetched in one batch,
 //                    cached in the browser, then onTranslated() fires so the UI re-renders.
 // contentFor(...)    Other schlepers' posts. Same batching; the server looks the text up by id.
-import { translateUi, translateContent, DEMO } from './api.js';
+import { translateUi, translateContent, DEMO, CAN_GO_LIVE } from './api.js';
 import { htmlLang } from './data/locales.js';
 
 let lang = 'en', table = {}, tried = new Set(), pending = new Set(), timer = null, listener = () => {};
-let offline = DEMO;
+let offline = !CAN_GO_LIVE; // demo mode still translates; only a missing backend URL turns it off
 const store = (l) => 'schlep.ui.' + l;
 const holes = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
 
 export const getLang = () => lang;
-export const translationOn = () => !offline && !DEMO;
+export const translationOn = () => !offline;
 export const onTranslated = (fn) => { listener = fn; };
 
 export function setUiLang(l) {
