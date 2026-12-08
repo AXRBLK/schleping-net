@@ -84,6 +84,8 @@ const city = (label) => String(label || '').split(',')[0];
 const ccOf = (s) => (s ? s.home_cc || ccFromPlace(s.home_city) : '');
 const CAT = { backpack: 'backpack', 'travel pack': 'travel pack', daypack: 'daypack', duffel: 'duffel', roller: 'roller', tote: 'tote', messenger: 'messenger', briefcase: 'briefcase', sling: 'sling', other: 'other' };
 const catName = (c) => (CAT[c] ? t(CAT[c]) : c || '');
+// A to Z in the reader's language, with "other" kept last.
+const categoriesAZ = () => [...CATEGORIES.filter((c) => c !== 'other').sort((a, b) => catName(a).localeCompare(catName(b), langTag())), 'other'];
 
 function styleOf(sid) {
   const models = new Set(), brands = new Set(), tags = new Set();
@@ -640,7 +642,7 @@ function openBagForm() {
     <label>${esc(t('Model'))}<input name="model" class="caps" list="dl-models" required maxlength="80" autocomplete="off" placeholder="FARPOINT 40"></label></div>
     <datalist id="dl-brands">${world.brands.map((b) => `<option value="${esc(b.name)}">`).join('')}</datalist><datalist id="dl-models"></datalist>
     <div id="known" class="note"></div>
-    <div id="newmodel" hidden><label>${esc(t('Category'))}<select name="category">${CATEGORIES.map((c) => `<option value="${c}">${esc(catName(c))}</option>`).join('')}</select></label></div>
+    <div id="newmodel" hidden><label>${esc(t('Category'))}<select name="category">${categoriesAZ().map((c) => `<option value="${c}">${esc(catName(c))}</option>`).join('')}</select></label></div>
     <label>${esc(t('Style tags'))}<div id="tag-field"></div></label>
     <label>${esc(t('Nickname (optional)'))}<input name="nickname" maxlength="40" placeholder="${esc(t('Old Faithful'))}"></label>
     <label>${esc(t('Places it’s been'))}<div id="places-field"></div></label>
