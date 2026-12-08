@@ -17,6 +17,7 @@ Static front end (GitHub Pages, no build step) + Google Sheets/Drive backend beh
 - **Bag form**: brand and model display in caps. Style tags and "Places it's been" are chip fields (comma or semicolon makes a chip; popular tags and matching countries/cities are tap-to-add). Tags added to a model already in the catalog are merged into it for everyone. Places can be added later from the bag card.
 - **Moments**: pins start with a place search (Google Places: shops, landmarks, addresses), which fills in the title. The date defaults to today.
 
+- **Multi-city schleps**: Start, From, To, and a + beside each stop to add one right below it, with a small arrival date that also ends the stop before it. End closes the last stop. Stored as JSON in `Schleps.stops`; the globe draws one line per leg and km add up across legs.
 - **Points**: pins earn points. A pin proven by your phone's location or a photo's GPS tag to be in the pin's own country earns 20 (verified, with a stamp badge and a star on the globe); any other pin earns 2. Repairs earn 10, plus 10 with a photo. Points build named levels on each profile, a Leaders tab, and bag mileage (km, points and repairs per bag). The backend decides the country with Google's reverse geocoder, so codes sent by the browser don't count.
 - **Repairs**: log what broke, how you fixed it, parts added, the story and a photo, from any bag in your trunk.
 

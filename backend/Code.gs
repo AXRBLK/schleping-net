@@ -18,7 +18,7 @@ const COLS = {
   Brands: ['id', 'name', 'created_by', 'created_at'],
   Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at'],
   Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places'],
-  Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at'],
+  Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at', 'stops'],
   Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at', 'proof', 'proof_cc', 'pin_cc', 'points'],
   Repairs: ['id', 'bag_id', 'schleper_id', 'date', 'title', 'story', 'method', 'parts', 'image_url', 'image_file_id', 'points', 'created_at'],
   Votes: ['id', 'schleper_id', 'target_type', 'target_id', 'value', 'created_at'],
@@ -274,9 +274,14 @@ function handle_(req) {
         break;
       }
       case 'addSchlep': {
-        if (!geo_(p.origin_lat, p.origin_lng) || !geo_(p.dest_lat, p.dest_lng) || !str_(p.origin_city, 80) || !str_(p.dest_city, 80)) return fail('Pick an origin and a destination');
+        if (!geo_(p.origin_lat, p.origin_lng) || !str_(p.origin_city, 80)) return fail('Pick where the schlep starts');
+        const route = stops_(p);
+        if (route.error) return fail(route.error);
+        const last = route.stops[route.stops.length - 1];
         const mine = {}; rows_('Bags').forEach(function (b) { if (b.schleper_id === me.id) mine[b.id] = 1; });
-        append_('Schleps', { id: uid_('sch'), schleper_id: me.id, title: str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + str_(p.dest_city, 80)), origin_city: str_(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng), dest_city: str_(p.dest_city, 80), dest_lat: Number(p.dest_lat), dest_lng: Number(p.dest_lng), start_date: date_(p.start_date), end_date: date_(p.end_date), bag_ids: String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','), notes: str_(p.notes, 500), created_at: now_() });
+        append_('Schleps', { id: uid_('sch'), schleper_id: me.id, title: str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + last.label), origin_city: str_(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
+          dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: date_(p.start_date), end_date: date_(p.end_date), bag_ids: String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','), notes: str_(p.notes, 500), created_at: now_(),
+          stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '' });
         break;
       }
       case 'deleteSchlep': {
@@ -451,6 +456,27 @@ function translateContent_(lang, items) {
   });
   trSave_(fresh);
   return results;
+}
+
+/**
+ * Multi-city route. p.stops = [{label, lat, lng, start}] in order; the first is "To" and starts
+ * on the trip's start date. Each later stop's start date ends the stop before it; the trip's
+ * end date ends the last one. A one-stop trip may also come as dest_city/dest_lat/dest_lng.
+ * Mirrored in js/api.js.
+ */
+function stops_(p) {
+  let list = Array.isArray(p.stops) && p.stops.length ? p.stops : [{ label: p.dest_city, lat: p.dest_lat, lng: p.dest_lng }];
+  if (list.length > 12) return { error: 'A schlep can have up to 12 stops' };
+  const start = date_(p.start_date), end = date_(p.end_date), out = [];
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i] || {};
+    if (!str_(x.label, 80) || !geo_(x.lat, x.lng)) return { error: i ? 'Pick a city for every stop, or remove the empty one' : 'Pick a destination' };
+    out.push({ label: str_(x.label, 80), lat: Math.round(Number(x.lat) * 1e4) / 1e4, lng: Math.round(Number(x.lng) * 1e4) / 1e4, start: i ? date_(x.start) : start, end: '' });
+  }
+  for (let i = 0; i < out.length; i++) out[i].end = i < out.length - 1 ? out[i + 1].start : end;
+  const dates = [start].concat(out.slice(1).map(function (x) { return x.start; }), [end]).filter(String);
+  for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return { error: 'Stop dates need to run in order' };
+  return { stops: out };
 }
 
 function date_(v) { v = str_(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }

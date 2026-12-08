@@ -92,6 +92,23 @@ const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 10);
 const today = () => new Date().toISOString().slice(0, 10);
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+// Mirrors stops_() in backend/Code.gs: each stop's start date ends the stop before it.
+export function routeStops(p) {
+  const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
+  const list = Array.isArray(p.stops) && p.stops.length ? p.stops : [{ label: p.dest_city, lat: p.dest_lat, lng: p.dest_lng }];
+  if (list.length > 12) return { error: 'A schlep can have up to 12 stops' };
+  const start = d(p.start_date), end = d(p.end_date), out = [];
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i] || {};
+    if (!str(x.label, 80) || x.lat === '' || x.lat == null || !isFinite(x.lat) || !isFinite(x.lng)) return { error: i ? 'Pick a city for every stop, or remove the empty one' : 'Pick a destination' };
+    out.push({ label: str(x.label, 80), lat: Math.round(x.lat * 1e4) / 1e4, lng: Math.round(x.lng * 1e4) / 1e4, start: i ? d(x.start) : start, end: '' });
+  }
+  out.forEach((x, i) => { x.end = i < out.length - 1 ? out[i + 1].start : end; });
+  const dates = [start, ...out.slice(1).map((x) => x.start), end].filter(Boolean);
+  for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return { error: 'Stop dates need to run in order' };
+  return { stops: out };
+}
+
 // Mirrors places_() in backend/Code.gs.
 export function cleanPlaces(v) {
   let list = [];
@@ -174,10 +191,15 @@ function demoCall(action, p) {
       break;
     }
     case 'addSchlep': {
-      const ok = ['origin_lat', 'origin_lng', 'dest_lat', 'dest_lng'].every((k) => p[k] !== '' && p[k] != null && isFinite(p[k]));
-      if (!ok || !str(p.origin_city, 80) || !str(p.dest_city, 80)) return fail('Pick an origin and a destination');
+      const num = (v) => v !== '' && v != null && isFinite(v);
+      if (!num(p.origin_lat) || !num(p.origin_lng) || !str(p.origin_city, 80)) return fail('Pick where the schlep starts');
+      const route = routeStops(p);
+      if (route.error) return fail(route.error);
+      const last = route.stops[route.stops.length - 1];
       const mine = new Set(db.bags.filter((b) => b.schleper_id === demoMe).map((b) => b.id));
-      db.schleps.push({ id: uid('sch'), schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${p.dest_city}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng), dest_city: str(p.dest_city, 80), dest_lat: Number(p.dest_lat), dest_lng: Number(p.dest_lng), start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: today() });
+      db.schleps.push({ id: uid('sch'), schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${last.label}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
+        dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: today(),
+        stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '' });
       break;
     }
     case 'deleteSchlep': {

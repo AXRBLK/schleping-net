@@ -34,7 +34,18 @@ const score = (type, id) => world.scores[type + ':' + id] || 0;
 const myVote = (type, id) => world.myVotes[type + ':' + id] || 0;
 const follows = (a, b) => world.follows.some((f) => f.follower_id === a && f.followee_id === b);
 const followers = (sid) => world.follows.filter((f) => f.followee_id === sid).length;
-const km = (s) => d3.geoDistance([s.origin_lng, s.origin_lat], [s.dest_lng, s.dest_lat]) * 6371;
+// A schlep is From → To, or From → stop → stop… for multi-city trips (stops JSON).
+function stopsOf(s) {
+  if (s.stops) { try { const v = typeof s.stops === 'string' ? JSON.parse(s.stops) : s.stops; if (Array.isArray(v) && v.length) return v.map((x) => ({ ...x, lat: Number(x.lat), lng: Number(x.lng) })); } catch (e) { /* fall through */ } }
+  return [{ label: s.dest_city, lat: s.dest_lat, lng: s.dest_lng, start: s.start_date, end: s.end_date }];
+}
+function legsOf(s) {
+  const pts = [[s.origin_lng, s.origin_lat], ...stopsOf(s).map((x) => [x.lng, x.lat])];
+  return pts.slice(1).map((p, i) => [pts[i], p]);
+}
+const km = (s) => legsOf(s).reduce((n, [a, b]) => n + d3.geoDistance(a, b) * 6371, 0);
+const fmtDay = (v) => { if (!v) return ''; const dt = new Date(v + 'T12:00:00'); return isNaN(dt) ? v : dt.toLocaleDateString(langTag(), { month: 'short', day: 'numeric' }); };
+const routeText = (s, max = 4) => { const names = [s.origin_city, ...stopsOf(s).map((x) => x.label)].map(city); return names.length > max ? [...names.slice(0, max - 1), '…', names[names.length - 1]].join(' → ') : names.join(' → '); };
 
 /* ---------------- points, levels, bag mileage ---------------- */
 const sum = (arr, f) => arr.reduce((n, x) => n + (Number(f(x)) || 0), 0);
@@ -163,8 +174,8 @@ function layers() {
     const seen = new Set();
     for (const s of schlepsOf(sel.id)) {
       const hot = state.hot === s.id;
-      arcs.push({ from: [s.origin_lng, s.origin_lat], to: [s.dest_lng, s.dest_lat], strong: true, hot });
-      for (const [cityLabel, lat, lng] of [[s.dest_city, s.dest_lat, s.dest_lng], [s.origin_city, s.origin_lat, s.origin_lng]]) {
+      legsOf(s).forEach(([a, b]) => arcs.push({ from: a, to: b, strong: true, hot }));
+      for (const [cityLabel, lat, lng] of [...stopsOf(s).map((x) => [x.label, x.lat, x.lng]), [s.origin_city, s.origin_lat, s.origin_lng]]) {
         const k = lat.toFixed(1) + ',' + lng.toFixed(1);
         if (seen.has(k) || (Math.abs(lat - sel.home_lat) < 0.15 && Math.abs(lng - sel.home_lng) < 0.15)) continue;
         seen.add(k);
@@ -173,7 +184,7 @@ function layers() {
     }
     if (state.hot) for (const m of world.moments) if (m.schlep_id === state.hot && m.lat != null) points.push({ id: 'pin:' + m.id, kind: 'pin', verified: isVerified(m), lat: m.lat, lng: m.lng, label: (isVerified(m) ? '✓ ' : '') + (m.title || m.place), showLabel: true, pick: true, schlep: state.hot });
   } else {
-    for (const s of world.schleps) if (matches(s.schleper_id, state.filter)) arcs.push({ from: [s.origin_lng, s.origin_lat], to: [s.dest_lng, s.dest_lat] });
+    for (const s of world.schleps) if (matches(s.schleper_id, state.filter)) legsOf(s).forEach(([a, b]) => arcs.push({ from: a, to: b }));
   }
   return { points, arcs };
 }
@@ -255,7 +266,7 @@ function renderFeed() {
   const ok = (sid) => matches(sid, state.filter);
   if (state.tab === 'schleps') {
     const list = world.schleps.filter((s) => ok(s.schleper_id)).sort((a, b) => score('schlep', b.id) - score('schlep', a.id)).slice(0, 60);
-    h += list.map((s) => { const p = S.get(s.schleper_id) || {}; return `<div class="row click ${state.hot === s.id ? 'hot' : ''}" data-act="open-schlep" data-id="${esc(s.id)}">${voteHtml('schlep', s.id)}<div class="body"><div class="title">${tx('schlep', s.id, 'title', s.title, s.schleper_id)}</div><div class="dim">${esc(city(s.origin_city))} → ${esc(city(s.dest_city))}</div><div class="mono">@${esc(p.handle)} · ${fmtKm(km(s))} km</div></div></div>`; }).join('') || `<div class="empty">${esc(t('No schleps logged yet. Be the first.'))}</div>`;
+    h += list.map((s) => { const p = S.get(s.schleper_id) || {}; return `<div class="row click ${state.hot === s.id ? 'hot' : ''}" data-act="open-schlep" data-id="${esc(s.id)}">${voteHtml('schlep', s.id)}<div class="body"><div class="title">${tx('schlep', s.id, 'title', s.title, s.schleper_id)}</div><div class="dim">${esc(routeText(s))}</div><div class="mono">@${esc(p.handle)} · ${fmtKm(km(s))} km</div></div></div>`; }).join('') || `<div class="empty">${esc(t('No schleps logged yet. Be the first.'))}</div>`;
   } else if (state.tab === 'bags') {
     const list = world.bags.filter((b) => ok(b.schleper_id)).sort((a, b) => score('bag', b.id) - score('bag', a.id)).slice(0, 60);
     h += list.map((b) => { const p = S.get(b.schleper_id) || {}, m = M.get(b.model_id); return `<div class="row">${voteHtml('bag', b.id)}<div class="thumb">${bagPic(b)}</div><div class="body"><div class="title bagname">${esc(bagName(b))}</div><button class="ghost small mono" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)} · ${esc(city(p.home_city))}</button>${modelChips(m)}</div></div>`; }).join('') || `<div class="empty">${esc(t('No bags in any trunk yet.'))}</div>`;
@@ -320,11 +331,13 @@ function renderDrawer() {
     if (hot) {
       const ms = world.moments.filter((m) => m.schlep_id === x.id).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       const kind = { note: t('note'), pic: t('picture'), pin: t('pin'), date: t('date') };
-      d = `${x.notes ? `<p>${tx('schlep', x.id, 'notes', x.notes, s.id)}</p>` : ''}${carried.length ? `<div class="chips" style="margin:6px 0">${carried.map((b) => `<span class="chip">${esc(bagName(b))}</span>`).join('')}</div>` : ''}
+      const st = stopsOf(x), fmtD = fmtDay;
+      const itinerary = st.length > 1 ? `<ol class="itinerary">${st.map((p) => `<li><span>${esc(city(p.label))}</span><span class="mono">${esc([fmtD(p.start), fmtD(p.end)].filter(Boolean).join(' – '))}</span></li>`).join('')}</ol>` : '';
+      d = `${itinerary}${x.notes ? `<p>${tx('schlep', x.id, 'notes', x.notes, s.id)}</p>` : ''}${carried.length ? `<div class="chips" style="margin:6px 0">${carried.map((b) => `<span class="chip">${esc(bagName(b))}</span>`).join('')}</div>` : ''}
         ${ms.length ? `<ul class="moments">${ms.map((m) => `<li><div class="mono">${esc(kind[m.kind] || m.kind)}${m.date ? ' · ' + esc(m.date) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div>${m.kind === 'pin' ? (isVerified(m) ? `<span class="vbadge" title="${esc(t('Proven on the spot by {how}', { how: m.proof === 'photo' ? t('photo GPS') : t('phone location') }))}">${STAMP}${esc(t('Verified in {country}', { country: countryName(m.pin_cc) }))} · +${m.points}</span>` : `<span class="pbadge">+${m.points || 0} ${esc(t('pts'))}</span>`) : ''}${m.title ? `<b>${tx('moment', m.id, 'title', m.title, s.id)}</b>` : ''}${m.note ? `<div>${tx('moment', m.id, 'note', m.note, s.id)}</div>` : ''}${safeImg(m.image_url) ? `<img src="${esc(safeImg(m.image_url))}" alt="${esc(m.title || t('Schlep photo'))}" loading="lazy" referrerpolicy="no-referrer">` : ''}</li>`).join('')}</ul>` : ''}
         ${mine ? `<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="small" data-act="add-moment" data-id="${esc(x.id)}">+ ${esc(t('Note, pic, pin or date'))}</button><button class="small" data-act="delete-schlep" data-id="${esc(x.id)}">${esc(t('Delete'))}</button></div>` : ''}`;
     }
-    return `<div class="schlep ${hot ? 'hot' : ''}" data-act="hot-schlep" data-id="${esc(x.id)}">${voteHtml('schlep', x.id)}<div class="body" style="flex:1;min-width:0"><div class="title">${tx('schlep', x.id, 'title', x.title, s.id)}</div><div class="dim">${esc(city(x.origin_city))} → ${esc(city(x.dest_city))} · ${fmtKm(km(x))} km</div><div class="mono">${esc(fmtDates(x))}</div>${d}</div></div>`;
+    return `<div class="schlep ${hot ? 'hot' : ''}" data-act="hot-schlep" data-id="${esc(x.id)}">${voteHtml('schlep', x.id)}<div class="body" style="flex:1;min-width:0"><div class="title">${tx('schlep', x.id, 'title', x.title, s.id)}</div><div class="dim">${esc(routeText(x))} · ${fmtKm(km(x))} km</div><div class="mono">${esc(fmtDates(x))}</div>${d}</div></div>`;
   }).join('') : `<div class="dim">${esc(mine ? t('No schleps yet. Log one and watch the line draw.') : t('No schleps logged yet.'))}</div>`;
   h += `</div>`;
 
@@ -364,7 +377,7 @@ function select(sid, hot = null) {
   render();
   const pts = [[s.home_lng, s.home_lat]];
   const list = hot ? world.schleps.filter((x) => x.id === hot) : schlepsOf(sid);
-  list.forEach((x) => pts.push([x.dest_lng, x.dest_lat], [x.origin_lng, x.origin_lat]));
+  list.forEach((x) => { pts.push([x.origin_lng, x.origin_lat]); stopsOf(x).forEach((p) => pts.push([p.lng, p.lat])); });
   globe.fit(pts);
 }
 function goWorld() { state.sel = state.hot = state.cityList = null; if (state.flat) leaveFlat(globe.center(), 3); render(); globe.home(); }
@@ -641,20 +654,70 @@ function openSchlepForm() {
   const m = me(), bags = bagsOf(m.id);
   const form = openForm(`<h2>${esc(t('Log a schlep'))}</h2>
     <label>${esc(t('Title'))}<input name="title" maxlength="80" placeholder="${esc(t('Two weeks, one bag'))}"></label>
-    <div class="two"><label>${esc(t('From'))}<div id="from-pick"></div></label><label>${esc(t('To'))}<div id="to-pick"></div></label></div>
-    <div class="two"><label>${esc(t('Start'))}<input type="date" name="start"></label><label>${esc(t('End'))}<input type="date" name="end"></label></div>
+    <label class="date-only">${esc(t('Start'))}<input type="date" name="start"></label>
+    <label>${esc(t('From'))}<div id="from-pick"></div></label>
+    <div class="route">
+      <div class="route-label">${esc(t('To'))}</div>
+      <div id="stops"></div>
+    </div>
+    <label class="date-only">${esc(t('End'))}<input type="date" name="end"></label>
     ${bags.length ? `<label>${esc(t('Bags carried'))}</label><div class="checks">${bags.map((b) => `<label><input type="checkbox" name="bag" value="${esc(b.id)}"> ${esc(bagName(b))}</label>`).join('')}</div>` : `<p class="note">${esc(t('Add a bag to your trunk first if you want to tag what you carried.'))}</p>`}
     <label>${esc(t('Notes'))}<textarea name="notes" maxlength="500"></textarea></label>`,
   async (f) => {
-    const a = from.value, b = to.value;
-    if (!a || !b) return t('Pick both cities from the list');
-    if (f.start.value && f.end.value && f.end.value < f.start.value) return t('End date is before the start date');
-    const before = new Set(world.schleps.map((s) => s.id));
-    await call('addSchlep', { title: f.title.value, origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: b.label, dest_lat: b.lat, dest_lng: b.lng, start_date: f.start.value, end_date: f.end.value, bag_ids: [...f.querySelectorAll('[name=bag]:checked')].map((x) => x.value).join(','), notes: f.notes.value });
+    const a = from.value;
+    if (!a) return t('Pick where the schlep starts');
+    if (stops.some((x) => !x.picker.value)) return stops.length > 1 ? t('Pick a city for every stop, or remove the empty one') : t('Pick a destination');
+    const dates = [f.start.value, ...stops.slice(1).map((x) => x.date.value), f.end.value].filter(Boolean);
+    for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return t('Stop dates need to run in order');
+    const route = stops.map((x, i) => ({ label: x.picker.value.label, lat: x.picker.value.lat, lng: x.picker.value.lng, start: i ? x.date.value : f.start.value }));
+    const last = route[route.length - 1], before = new Set(world.schleps.map((s) => s.id));
+    await call('addSchlep', { title: f.title.value, origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng,
+      stops: route, start_date: f.start.value, end_date: f.end.value, bag_ids: [...f.querySelectorAll('[name=bag]:checked')].map((x) => x.value).join(','), notes: f.notes.value });
     const made = world.schleps.find((s) => !before.has(s.id));
     select(world.me, made ? made.id : null); toast(t('Schlep logged'));
   });
-  const from = cityPicker($('#from-pick', form), { label: m.home_city, lat: m.home_lat, lng: m.home_lng }), to = cityPicker($('#to-pick', form), null);
+  const from = cityPicker($('#from-pick', form), { label: m.home_city, lat: m.home_lat, lng: m.home_lng });
+
+  // Stops: the first row is "To". Each + inserts a stop right below its own row, with a
+  // small date (the day you arrive there, which is also when the stop above it ends).
+  const box = $('#stops', form), stops = [];
+  const prevDate = (i) => { for (let k = i - 1; k >= 1; k--) if (stops[k].date.value) return stops[k].date.value; return form.start.value; };
+  const syncDates = () => {
+    // Each picker can't go before the one above it; End can't go before the last stop.
+    stops.forEach((x, i) => { if (!i) return; const min = prevDate(i); x.date.min = min || ''; x.until.textContent = ''; });
+    stops.forEach((x, i) => { const nxt = stops[i + 1]; x.until.textContent = nxt && nxt.date.value ? t('until {date}', { date: fmtDay(nxt.date.value) }) : ''; });
+    form.end.min = prevDate(stops.length) || form.start.value || '';
+  };
+  const makeRow = (at) => {
+    const row = document.createElement('div');
+    row.className = 'stop-row' + (at === 0 ? ' first' : '');
+    row.innerHTML = `${at === 0 ? '' : `<input type="date" class="mini-date" aria-label="${esc(t('Arrive on'))}" title="${esc(t('Arrive on (ends the stop above)'))}">`}
+      <div class="stop-pick"></div>
+      <button type="button" class="stop-btn add" aria-label="${esc(t('Add a stop after this one'))}" title="${esc(t('Add a stop'))}">+</button>
+      ${at === 0 ? '' : `<button type="button" class="stop-btn del" aria-label="${esc(t('Remove this stop'))}" title="${esc(t('Remove'))}">✕</button>`}
+      <div class="until mono"></div>`;
+    const entry = { row, picker: cityPicker($('.stop-pick', row), null), date: $('.mini-date', row) || { value: '' }, until: $('.until', row) };
+    if (entry.date.addEventListener) {
+      entry.date.value = prevDate(at) || '';
+      entry.date.addEventListener('change', syncDates);
+    }
+    $('.add', row).addEventListener('click', () => {
+      if (stops.length >= 12) return toast(t('A schlep can have up to 12 stops'));
+      const i = stops.indexOf(entry) + 1, next = makeRow(i);
+      stops.splice(i, 0, next);
+      row.after(next.row);
+      syncDates();
+      $('.stop-pick input', next.row).focus();
+    });
+    const del = $('.del', row);
+    if (del) del.addEventListener('click', () => { stops.splice(stops.indexOf(entry), 1); row.remove(); syncDates(); });
+    return entry;
+  };
+  const first = makeRow(0);
+  stops.push(first); box.appendChild(first.row);
+  form.start.addEventListener('change', syncDates);
+  form.end.addEventListener('change', syncDates);
+  syncDates();
 }
 
 function openMomentForm(schlepId) {
