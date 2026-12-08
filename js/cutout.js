@@ -39,7 +39,7 @@ function encode(c, alpha) {
 }
 
 /** @returns {Promise<{dataUrl:string, cut:boolean, error?:string}>} */
-export async function prepareBagPhoto(file, { cutout = true, onStatus = () => {} } = {}) {
+export async function prepareBagPhoto(file, { cutout = true, onStatus = () => {}, onProgress = () => {} } = {}) {
   if (!/^image\//.test(file.type)) throw new Error('Choose an image file');
   if (file.size > 25 * 1024 * 1024) throw new Error('That photo is over 25 MB');
   onStatus('Looks great, sprucing it up a bit…');
@@ -51,7 +51,14 @@ export async function prepareBagPhoto(file, { cutout = true, onStatus = () => {}
       const lib = await libPromise, removeBackground = lib.removeBackground || lib.default;
       const src = await new Promise((res) => small.toBlob(res, 'image/png'));
       // If the cutout stalls (slow or blocked model download), keep the original photo after 60 s.
-      const out = await Promise.race([removeBackground(src), new Promise((_, rej) => setTimeout(() => rej(new Error('Background cleanup timed out')), 60000))]);
+      // Real progress only exists for the model download (first use); it fills the first half.
+      const files = new Map();
+      const progress = (key, cur, total) => {
+        if (!/^fetch/.test(key) || !total) return;
+        files.set(key, cur / total);
+        onProgress(0.5 * ([...files.values()].reduce((a, b) => a + b, 0) / files.size));
+      };
+      const out = await Promise.race([removeBackground(src, { progress }), new Promise((_, rej) => setTimeout(() => rej(new Error('Background cleanup timed out')), 60000))]);
       const cutCanvas = trim(toCanvas(await loadBitmap(out), 720));
       return { dataUrl: encode(cutCanvas, true), cut: true };
     } catch (e) {

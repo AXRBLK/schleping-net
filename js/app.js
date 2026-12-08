@@ -694,12 +694,12 @@ function openBagForm() {
   const prep = async () => {
     const file = form.photo.files[0], box = $('.preview', form); if (!file) return;
     busy = true; box.innerHTML = `<span class="note" id="photo-status">${esc(t('Looks great, sprucing it up a bit…'))}</span>`;
-    // Scan-line loop over their own photo while the background is cleaned up.
-    const loop = form.cut.checked ? startScanLoop(box, file) : null;
+    // Scan-line progress over their own photo while the background is cleaned up: 4 passes, 25% each.
+    const status = $('#photo-status', form), line = t('Looks great, sprucing it up a bit…');
+    const loop = form.cut.checked ? startScanLoop(box, file, (pct) => { status.textContent = `${line} ${pct}%`; }) : null;
     try {
-      // One friendly line for the whole cutout; the technical steps stay out of sight.
-      const r = await prepareBagPhoto(file, { cutout: form.cut.checked });
-      if (loop) loop.stop();
+      const r = await prepareBagPhoto(file, { cutout: form.cut.checked, onProgress: (p) => loop && loop.setProgress(p) });
+      if (loop) await loop.finish();
       photo = r.dataUrl;
       box.innerHTML = `<img src="${r.dataUrl}" alt="${esc(t('Bag photo preview'))}">${r.error ? `<span class="note">${esc(t('Using your photo as it is.'))}</span>` : ''}`;
     } catch (e) { if (loop) loop.stop(); photo = null; box.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
