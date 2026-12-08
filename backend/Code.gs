@@ -17,8 +17,8 @@ const COLS = {
   Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at', 'lang', 'home_cc'],
   Brands: ['id', 'name', 'created_by', 'created_at'],
   Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at', 'image_url', 'image_thumb', 'image_page', 'image_credit'],
-  Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places'],
-  Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at', 'stops'],
+  Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places', 'private'],
+  Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at', 'stops', 'private'],
   Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at', 'proof', 'proof_cc', 'pin_cc', 'points'],
   Repairs: ['id', 'bag_id', 'schleper_id', 'date', 'title', 'story', 'method', 'parts', 'image_url', 'image_file_id', 'points', 'created_at'],
   Votes: ['id', 'schleper_id', 'target_type', 'target_id', 'value', 'created_at'],
@@ -100,6 +100,7 @@ function saveImage_(dataUrl, name) {
 function trashImage_(id) { if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* already gone */ } } }
 
 /* ---------- the world snapshot every response carries ---------- */
+const isPriv_ = function (v) { return v === true || /^(true|1|yes)$/i.test(String(v || '')); };
 function world_(meId, signedIn) {
   const w = {};
   ['Schlepers', 'Brands', 'Models', 'Bags', 'Schleps', 'Moments', 'Follows', 'Repairs'].forEach(function (name) {
@@ -110,9 +111,17 @@ function world_(meId, signedIn) {
       return o;
     });
   });
+  // Private schleps and bags are seen only by their owner, along with their pins, repairs and votes.
+  const hidden = {};
+  w.bags = w.bags.filter(function (b) { const h = isPriv_(b.private) && b.schleper_id !== meId; if (h) hidden['bag:' + b.id] = 1; return !h; });
+  w.schleps = w.schleps.filter(function (s) { const h = isPriv_(s.private) && s.schleper_id !== meId; if (h) hidden['schlep:' + s.id] = 1; return !h; });
+  w.moments = w.moments.filter(function (m) { return !hidden['schlep:' + m.schlep_id]; });
+  w.repairs = w.repairs.filter(function (r) { return !hidden['bag:' + r.bag_id]; });
+  w.schleps.forEach(function (s) { if (s.bag_ids) s.bag_ids = String(s.bag_ids).split(',').filter(function (id) { return !hidden['bag:' + id]; }).join(','); });
   w.scores = {}; w.myVotes = {};
   rows_('Votes').forEach(function (v) {
     const k = v.target_type + ':' + v.target_id;
+    if (hidden[k]) return;
     w.scores[k] = (w.scores[k] || 0) + Number(v.value);
     if (meId && v.schleper_id === meId) w.myVotes[k] = Number(v.value);
   });
@@ -125,7 +134,7 @@ function world_(meId, signedIn) {
 
 /* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
 const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  accent: 'green', tagline: '', announcement: '' };
+  accent: 'ultraviolet', tagline: '', announcement: '' };
 // Points tab: every way to earn points. Scores are worked out in the browser from these
 // numbers and the facts in the database, so editing a value re-scores everyone.
 const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
@@ -256,13 +265,14 @@ function handle_(req) {
         else if (tags_(p.style_tags)) { const merged = tags_(model.style_tags + ',' + p.style_tags); if (merged !== model.style_tags) { model.style_tags = merged; update_('Models', model); } }
         if (p.photo_pick && model._row) setModelPhoto_(model, p.photo_pick, me.id, bn, mn);
         const id = uid_('bag'), img = saveImage_(p.image_data, id);
-        append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_(), places: places_(p.places) });
+        append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_(), places: places_(p.places), private: p.private ? 'TRUE' : '' });
         break;
       }
       case 'updateBag': {
         const bag = rows_('Bags').filter(function (b) { return b.id === p.id && b.schleper_id === me.id; })[0];
         if (!bag) return fail('You can only edit bags in your own trunk');
         bag.nickname = str_(p.nickname, 40); bag.places = places_(p.places);
+        if ('private' in p) bag.private = p.private ? 'TRUE' : '';
         update_('Bags', bag);
         break;
       }
@@ -303,7 +313,15 @@ function handle_(req) {
         const mine = {}; rows_('Bags').forEach(function (b) { if (b.schleper_id === me.id) mine[b.id] = 1; });
         append_('Schleps', { id: uid_('sch'), schleper_id: me.id, title: str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + last.label), origin_city: str_(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
           dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: date_(p.start_date), end_date: date_(p.end_date), bag_ids: String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','), notes: str_(p.notes, 500), created_at: now_(),
-          stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '' });
+          stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '', private: p.private ? 'TRUE' : '' });
+        break;
+      }
+      case 'setPrivate': {
+        const table = p.kind === 'bag' ? 'Bags' : p.kind === 'schlep' ? 'Schleps' : '';
+        if (!table) return fail('Unknown item');
+        const row = rows_(table).filter(function (r) { return r.id === p.id && r.schleper_id === me.id; })[0];
+        if (!row) return fail('You can only change your own ' + p.kind + 's');
+        row.private = p.private ? 'TRUE' : ''; update_(table, row);
         break;
       }
       case 'deleteSchlep': {
@@ -355,7 +373,7 @@ function handle_(req) {
         const value = Number(p.value);
         if (['bag', 'schlep'].indexOf(p.target_type) < 0 || (value !== 1 && value !== -1)) return fail('Bad vote');
         const table = p.target_type === 'bag' ? 'Bags' : 'Schleps';
-        if (!rows_(table).some(function (r) { return r.id === p.target_id; })) return fail('That no longer exists');
+        if (!rows_(table).some(function (r) { return r.id === p.target_id && (!isPriv_(r.private) || r.schleper_id === me.id); })) return fail('That no longer exists');
         const prev = rows_('Votes').filter(function (v) { return v.schleper_id === me.id && v.target_type === p.target_type && v.target_id === p.target_id; })[0];
         // One vote per schleper per item. Same arrow again clears it; the other arrow flips it.
         if (prev && Number(prev.value) === value) sheet_('Votes').deleteRow(prev._row);
@@ -497,11 +515,27 @@ function translateUi_(lang, strings) {
 
 /** Schlepers' posts, looked up by id so only text already in the sheet can be translated. */
 const TR_FIELDS = { schleper: ['Schlepers', ['bio']], schlep: ['Schleps', ['title', 'notes']], moment: ['Moments', ['title', 'note']], bag: ['Bags', ['notes']], repair: ['Repairs', ['title', 'story']] };
+// Translation runs before sign-in, so it never touches text from private schleps or bags.
+function privateRow_(type, row, get) {
+  if (type === 'bag' || type === 'schlep') return isPriv_(row.private);
+  if (type === 'moment') { const s = get('Schleps')[row.schlep_id]; return !s || isPriv_(s.private); }
+  if (type === 'repair') { const b = get('Bags')[row.bag_id]; return !b || isPriv_(b.private); }
+  return false;
+}
 function translateContent_(lang, items) {
   if (!LANG_RE.test(lang || '')) return [];
   items = (Array.isArray(items) ? items : []).slice(0, 40);
   const base = function (l) { return String(l || '').split('-')[0]; };
-  const tables = {}, get = function (name) { if (!tables[name]) { tables[name] = {}; rows_(name).forEach(function (r) { tables[name][r.id] = r; }); } return tables[name]; };
+  const DEMO_TAB = { Schlepers: 'schlepers', Bags: 'bags', Schleps: 'schleps' };
+  const tables = {}, get = function (name) {
+    if (!tables[name]) {
+      tables[name] = {};
+      // Sample rows from the config sheet's Demo tabs translate too; real rows win on id clashes.
+      if (DEMO_TAB[name] && config_().settings.demo_mode) (config_().demo[DEMO_TAB[name]] || []).forEach(function (r) { if (r.id) tables[name][r.id] = r; });
+      rows_(name).forEach(function (r) { tables[name][r.id] = r; });
+    }
+    return tables[name];
+  };
   const authorOf = function (type, row) {
     if (type === 'schleper') return row;
     if (type === 'moment') { const s = get('Schleps')[row.schlep_id]; return s ? get('Schlepers')[s.schleper_id] : null; }
@@ -514,7 +548,7 @@ function translateContent_(lang, items) {
     if (!spec || spec[1].indexOf(it.field) < 0) return null;
     const row = get(spec[0])[it.id];
     const text = row && row[it.field];
-    if (!text) return null;
+    if (!text || privateRow_(it.type, row, get)) return null;
     const author = authorOf(it.type, row);
     if (author && author.lang && base(author.lang) === base(lang)) return { text: text, same: true };
     const k = 'c|' + lang + '|' + hash_(text);

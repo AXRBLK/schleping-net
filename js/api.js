@@ -29,7 +29,7 @@ export function setDemoMode(on) {
 export const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
   schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1 };
 export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  accent: 'green', tagline: 'The whole world of schlepping', announcement: '', points: DEFAULT_POINTS,
+  accent: 'ultraviolet', tagline: 'The whole world of schlepping', announcement: '', points: DEFAULT_POINTS,
   levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 250 }, { name: 'Wanderer', min: 750 }, { name: 'Voyager', min: 2000 }, { name: 'Nomad', min: 5000 }, { name: 'Globetrotter', min: 12000 }, { name: 'Legend of the Trunk', min: 30000 }] };
 export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
 let idToken = null;
@@ -56,8 +56,9 @@ export async function call(action, payload = {}) {
 
 // Translation calls answer with their own payload, not a world snapshot.
 // Both return null in demo mode, which has no Google backend to translate with.
+// UI text goes to Google Translate even in demo mode: it's stateless and touches no data.
 export async function translateUi(lang, strings) {
-  if (DEMO) return null;
+  if (!CAN_GO_LIVE) return null;
   const r = await remoteCall('translateUi', { lang, strings });
   if (!r.ok) throw new Error(r.error);
   return r.translations || {};
@@ -144,6 +145,7 @@ export function cleanPlaces(v) {
 }
 export const cleanTags = (v) => [...new Set(String(v || '').split(/[,;]/).map((t) => slug(t)).filter(Boolean))].slice(0, 8).join(',');
 
+export const isPrivate = (x) => !!x && (x.private === true || /^(true|1|yes)$/i.test(String(x.private || '')));
 function snapshot() {
   const scores = {}, myVotes = {};
   for (const v of db.votes) {
@@ -154,7 +156,15 @@ function snapshot() {
   db.repairs = db.repairs || [];
   const { votes, ...pub } = db;
   const me = demoMe && db.schlepers.some((s) => s.id === demoMe) ? demoMe : null;
-  return JSON.parse(JSON.stringify({ ...pub, scores, myVotes, me, signedIn: !!demoMe }));
+  const out = JSON.parse(JSON.stringify({ ...pub, scores, myVotes, me, signedIn: !!demoMe }));
+  // Same rule as the backend: private schleps and bags are seen only by their owner.
+  const hid = new Set();
+  out.bags = out.bags.filter((b) => { const h = isPrivate(b) && b.schleper_id !== me; if (h) hid.add('bag:' + b.id); return !h; });
+  out.schleps = out.schleps.filter((x) => { const h = isPrivate(x) && x.schleper_id !== me; if (h) hid.add('schlep:' + x.id); return !h; });
+  out.moments = out.moments.filter((m) => !hid.has('schlep:' + m.schlep_id));
+  out.repairs = out.repairs.filter((r) => !hid.has('bag:' + r.bag_id));
+  for (const k of hid) { delete out.scores[k]; delete out.myVotes[k]; }
+  return out;
 }
 
 function demoCall(action, p) {
@@ -191,13 +201,14 @@ function demoCall(action, p) {
       let model = db.models.find((m) => m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase());
       if (!model) { model = { id: uid('md'), brand_id: brand.id, name: mn, category: str(p.category, 30) || 'other', style_tags: cleanTags(p.style_tags), created_by: demoMe, created_at: today() }; db.models.push(model); }
       else if (cleanTags(p.style_tags)) model.style_tags = cleanTags([model.style_tags, p.style_tags].join(','));
-      db.bags.push({ id: uid('bag'), schleper_id: demoMe, model_id: model.id, nickname: str(p.nickname, 40), notes: str(p.notes, 300), image_url: p.image_data || '', created_at: today(), places: cleanPlaces(p.places) });
+      db.bags.push({ id: uid('bag'), schleper_id: demoMe, model_id: model.id, nickname: str(p.nickname, 40), notes: str(p.notes, 300), image_url: p.image_data || '', created_at: today(), places: cleanPlaces(p.places), private: p.private ? 'TRUE' : '' });
       break;
     }
     case 'updateBag': {
       const bag = db.bags.find((b) => b.id === p.id && b.schleper_id === demoMe);
       if (!bag) return fail('You can only edit bags in your own trunk');
       bag.nickname = str(p.nickname, 40); bag.places = cleanPlaces(p.places);
+      if ('private' in p) bag.private = p.private ? 'TRUE' : '';
       break;
     }
     case 'deleteBag': db.bags = db.bags.filter((b) => !(b.id === p.id && b.schleper_id === demoMe)); db.repairs = (db.repairs || []).filter((r) => r.bag_id !== p.id); break;
@@ -216,7 +227,15 @@ function demoCall(action, p) {
       const mine = new Set(db.bags.filter((b) => b.schleper_id === demoMe).map((b) => b.id));
       db.schleps.push({ id: uid('sch'), schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${last.label}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
         dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: today(),
-        stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '' });
+        stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '', private: p.private ? 'TRUE' : '' });
+      break;
+    }
+    case 'setPrivate': {
+      const list = p.kind === 'bag' ? db.bags : p.kind === 'schlep' ? db.schleps : null;
+      if (!list) return fail('Unknown item');
+      const row = list.find((x) => x.id === p.id && x.schleper_id === demoMe);
+      if (!row) return fail(`You can only change your own ${p.kind}s`);
+      row.private = p.private ? 'TRUE' : '';
       break;
     }
     case 'deleteSchlep': {

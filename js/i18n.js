@@ -74,7 +74,14 @@ async function cFlush() {
   for (let i = 0; i < entries.length; i += 40) {
     const chunk = entries.slice(i, i + 40);
     let res = null;
-    try { res = await translateContent(l, chunk.map(([, it]) => it)); } catch (e) { res = null; }
+    try {
+      if (DEMO) {
+        // Demo posts live only in this browser, so send their text rather than an id.
+        const texts = chunk.map(([k]) => k.slice(k.indexOf('|', k.indexOf('|') + 1) + 1).replace(/\s*\n\s*/g, ' ').slice(0, 300));
+        const tr = await translateUi(l, texts);
+        res = tr === null ? null : texts.map((x) => (tr[x] ? { text: tr[x], same: tr[x].trim() === x.trim() } : null));
+      } else res = await translateContent(l, chunk.map(([, it]) => it));
+    } catch (e) { res = null; }
     if (res === null) { offline = true; break; }
     if (l !== lang) return;
     res.forEach((r, j) => { if (r && typeof r.text === 'string') { content.set(chunk[j][0], { text: r.text, same: !!r.same }); got = true; } });

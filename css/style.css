@@ -344,3 +344,13 @@ input.caps::placeholder { font-weight: 300; letter-spacing: .14em; }
 .qmark { width: 18px; height: 18px; padding: 0; border-radius: 50%; font: 700 11px var(--mono); line-height: 16px; text-align: center; vertical-align: 1px; margin-left: 4px; color: var(--dim); }
 .qmark[aria-expanded="true"], .qmark:hover { color: var(--neon); border-color: var(--neon); }
 .kin-help { font-size: 13px; line-height: 1.5; color: var(--dim); margin: 0 0 8px; }
+.wordmark { display: inline-flex; align-items: center; gap: 8px; }
+.wordmark .mark { width: 26px; height: 26px; color: var(--neon); flex: none; }
+#tagline { padding-left: 36px; }
+/* public / private */
+.vis-field { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.vis-field .seg { align-self: flex-start; }
+.vis button svg, .vis-toggle svg, .lock svg { vertical-align: -1px; }
+.vis-toggle.is-priv { color: var(--neon); border-color: var(--neon); }
+.lock { color: var(--neon); }
+.how tr.gap td { color: var(--neon); border-bottom: 0; padding-top: 6px; }
