@@ -19,11 +19,12 @@ const COLS = {
   Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at', 'image_url', 'image_thumb', 'image_page', 'image_credit'],
   Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places', 'private'],
   Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at', 'stops', 'private'],
-  Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at', 'proof', 'proof_cc', 'pin_cc', 'points'],
+  Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at', 'proof', 'proof_cc', 'pin_cc', 'points', 'category'],
   Repairs: ['id', 'bag_id', 'schleper_id', 'date', 'title', 'story', 'method', 'parts', 'image_url', 'image_file_id', 'points', 'created_at'],
   Votes: ['id', 'schleper_id', 'target_type', 'target_id', 'value', 'created_at'],
   Follows: ['id', 'follower_id', 'followee_id', 'created_at'],
   Translations: ['key', 'text', 'created_at'],
+  Outposts: ['id', 'schleper_id', 'name', 'kind', 'address', 'city', 'cc', 'lat', 'lng', 'note', 'created_at'],
 };
 // Columns that never leave the server.
 const PRIVATE = { Schlepers: ['google_sub', 'email'], Bags: ['image_file_id'], Moments: ['image_file_id'], Repairs: ['image_file_id'] };
@@ -58,7 +59,12 @@ function verify_(idToken) {
 
 /* ---------- sheet helpers ---------- */
 let ss_ = null;
-function sheet_(name) { ss_ = ss_ || SpreadsheetApp.openById(SHEET_ID); return ss_.getSheetByName(name); }
+function sheet_(name) {
+  ss_ = ss_ || SpreadsheetApp.openById(SHEET_ID);
+  let sh = ss_.getSheetByName(name);
+  if (!sh && COLS[name]) { sh = ss_.insertSheet(name); sh.appendRow(COLS[name]); sh.setFrozenRows(1); } // a new table creates its own tab
+  return sh;
+}
 function rows_(name) {
   const sh = sheet_(name), last = sh.getLastRow(), cols = COLS[name];
   if (last < 2) return [];
@@ -103,7 +109,7 @@ function trashImage_(id) { if (id) { try { DriveApp.getFileById(id).setTrashed(t
 const isPriv_ = function (v) { return v === true || /^(true|1|yes)$/i.test(String(v || '')); };
 function world_(meId, signedIn) {
   const w = {};
-  ['Schlepers', 'Brands', 'Models', 'Bags', 'Schleps', 'Moments', 'Follows', 'Repairs'].forEach(function (name) {
+  ['Schlepers', 'Brands', 'Models', 'Bags', 'Schleps', 'Moments', 'Follows', 'Repairs', 'Outposts'].forEach(function (name) {
     const hide = PRIVATE[name] || [];
     w[name.toLowerCase()] = rows_(name).map(function (r) {
       const o = {};
@@ -136,10 +142,38 @@ function world_(meId, signedIn) {
 const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
   scheme: 'tron', tagline: '', announcement: '' };
 const SCHEMES = ['tron', 'flight', 'canopy'];
+const OUTPOST_KINDS = ['shop', 'repair', 'storage'];
+const PIN_CATEGORIES = ['restaurant', 'cafe', 'fun', 'store'];
+function addOutpost_(me, p) {
+  const name = str_(p.name, 80), kind = OUTPOST_KINDS.indexOf(p.kind) >= 0 ? p.kind : '';
+  if (!name) return { error: 'Give the outpost a name' };
+  if (!kind) return { error: 'Pick what kind of outpost it is' };
+  if (!geo_(p.lat, p.lng)) return { error: 'Find the outpost on the map first' };
+  const lat = Math.round(Number(p.lat) * 1e5) / 1e5, lng = Math.round(Number(p.lng) * 1e5) / 1e5;
+  // one entry per place: the same name within ~150 m is a duplicate
+  const dupe = rows_('Outposts').filter(function (o) { return o.name.toLowerCase() === name.toLowerCase() && Math.abs(o.lat - lat) < 0.0015 && Math.abs(o.lng - lng) < 0.0015; })[0];
+  if (dupe) return { error: 'That outpost is already saved. Upvote it instead.', id: dupe.id };
+  let cc = /^[A-Z]{2}$/.test(p.cc || '') ? p.cc : '';
+  if (!cc) { try { cc = countryOf_(lat, lng) || ''; } catch (e) { /* fine without */ } }
+  const id = uid_('op');
+  append_('Outposts', { id: id, schleper_id: me.id, name: name, kind: kind, address: str_(p.address, 160), city: str_(p.city, 80), cc: cc, lat: lat, lng: lng, note: str_(p.note, 300), created_at: now_() });
+  return { id: id };
+}
+// Pins dropped while logging a schlep: a category, a place and a note. Store pins also save an outpost.
+function addTripPins_(me, schlepId, pins) {
+  (Array.isArray(pins) ? pins : []).slice(0, 12).forEach(function (x) {
+    if (!x || !geo_(x.lat, x.lng) || PIN_CATEGORIES.indexOf(x.category) < 0) return;
+    let cc = /^[A-Z]{2}$/.test(x.cc || '') ? x.cc : '';
+    try { cc = countryOf_(x.lat, x.lng) || cc; } catch (e) { /* keep the browser's guess */ }
+    append_('Moments', { id: uid_('mo'), schlep_id: schlepId, kind: 'pin', category: x.category, title: str_(x.name || x.place, 80), note: str_(x.note, 500), date: date_(x.date), place: str_(x.place, 80),
+      lat: Number(x.lat), lng: Number(x.lng), image_url: '', image_file_id: '', created_at: now_(), proof: '', proof_cc: '', pin_cc: cc, points: '' });
+    if (x.category === 'store') addOutpost_(me, { name: x.name || x.place, kind: 'shop', address: x.address, city: x.city, cc: cc, lat: x.lat, lng: x.lng, note: x.note });
+  });
+}
 // Points tab: every way to earn points. Scores are worked out in the browser from these
 // numbers and the facts in the database, so editing a value re-scores everyone.
 const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
-  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1 };
+  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1, outpost_added: 20 };
 let cfg_ = null;
 function config_() {
   if (cfg_) return cfg_;
@@ -312,9 +346,11 @@ function handle_(req) {
         if (route.error) return fail(route.error);
         const dests = route.stops.filter(function (x) { return !x.return; }), last = dests[dests.length - 1];
         const mine = {}; rows_('Bags').forEach(function (b) { if (b.schleper_id === me.id) mine[b.id] = 1; });
-        append_('Schleps', { id: uid_('sch'), schleper_id: me.id, title: str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + last.label), origin_city: str_(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
+        const schId = uid_('sch');
+        append_('Schleps', { id: schId, schleper_id: me.id, title: str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + last.label), origin_city: str_(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
           dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: date_(p.start_date), end_date: date_(p.end_date), bag_ids: String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','), notes: str_(p.notes, 500), created_at: now_(),
           stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '', private: p.private ? 'TRUE' : '' });
+        addTripPins_(me, schId, p.pins);
         break;
       }
       case 'setPrivate': {
@@ -350,7 +386,9 @@ function handle_(req) {
           pinCc = countryOf_(p.lat, p.lng) || (/^[A-Z]{2}$/.test(p.pin_cc || '') ? p.pin_cc : '');
           if ((pr.source === 'gps' || pr.source === 'photo') && geo_(pr.lat, pr.lng)) { proof = pr.source; proofCc = countryOf_(pr.lat, pr.lng); }
         }
-        append_('Moments', { id: id, schlep_id: s.id, kind: p.kind, title: str_(p.title, 80), note: str_(p.note, 500), date: date_(p.date), place: str_(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: img.url, image_file_id: img.id, created_at: now_(), proof: proof, proof_cc: proofCc, pin_cc: pinCc, points: points });
+        append_('Moments', { id: id, schlep_id: s.id, kind: p.kind, title: str_(p.title, 80), note: str_(p.note, 500), date: date_(p.date), place: str_(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: img.url, image_file_id: img.id, created_at: now_(), proof: proof, proof_cc: proofCc, pin_cc: pinCc, points: points,
+          category: p.kind === 'pin' && PIN_CATEGORIES.indexOf(p.category) >= 0 ? p.category : '' });
+        if (p.kind === 'pin' && p.category === 'store') addOutpost_(me, { name: p.title || p.place, kind: 'shop', city: p.place, cc: pinCc, lat: p.lat, lng: p.lng, note: p.note });
         break;
       }
       case 'addRepair': {
@@ -372,14 +410,25 @@ function handle_(req) {
       }
       case 'vote': {
         const value = Number(p.value);
-        if (['bag', 'schlep'].indexOf(p.target_type) < 0 || (value !== 1 && value !== -1)) return fail('Bad vote');
-        const table = p.target_type === 'bag' ? 'Bags' : 'Schleps';
+        if (['bag', 'schlep', 'outpost'].indexOf(p.target_type) < 0 || (value !== 1 && value !== -1)) return fail('Bad vote');
+        const table = { bag: 'Bags', schlep: 'Schleps', outpost: 'Outposts' }[p.target_type];
         if (!rows_(table).some(function (r) { return r.id === p.target_id && (!isPriv_(r.private) || r.schleper_id === me.id); })) return fail('That no longer exists');
         const prev = rows_('Votes').filter(function (v) { return v.schleper_id === me.id && v.target_type === p.target_type && v.target_id === p.target_id; })[0];
         // One vote per schleper per item. Same arrow again clears it; the other arrow flips it.
         if (prev && Number(prev.value) === value) sheet_('Votes').deleteRow(prev._row);
         else if (prev) { prev.value = value; update_('Votes', prev); }
         else append_('Votes', { id: uid_('v'), schleper_id: me.id, target_type: p.target_type, target_id: str_(p.target_id, 40), value: value, created_at: now_() });
+        break;
+      }
+      // Outposts: shops, repair places and luggage storage that schlepers save for each city.
+      case 'addOutpost': {
+        const r = addOutpost_(me, p);
+        if (r.error) return fail(r.error);
+        break;
+      }
+      case 'deleteOutpost': {
+        const o = rows_('Outposts').filter(function (x) { return x.id === p.id && x.schleper_id === me.id; })[0];
+        if (o) { sheet_('Outposts').deleteRow(o._row); remove_('Votes', function (v) { return v.target_type === 'outpost' && v.target_id === o.id; }); }
         break;
       }
       case 'follow': {
@@ -515,7 +564,7 @@ function translateUi_(lang, strings) {
 }
 
 /** Schlepers' posts, looked up by id so only text already in the sheet can be translated. */
-const TR_FIELDS = { schleper: ['Schlepers', ['bio']], schlep: ['Schleps', ['title', 'notes']], moment: ['Moments', ['title', 'note']], bag: ['Bags', ['notes']], repair: ['Repairs', ['title', 'story']] };
+const TR_FIELDS = { schleper: ['Schlepers', ['bio']], schlep: ['Schleps', ['title', 'notes']], moment: ['Moments', ['title', 'note']], bag: ['Bags', ['notes']], repair: ['Repairs', ['title', 'story']], outpost: ['Outposts', ['note']] };
 // Translation runs before sign-in, so it never touches text from private schleps or bags.
 function privateRow_(type, row, get) {
   if (type === 'bag' || type === 'schlep') return isPriv_(row.private);

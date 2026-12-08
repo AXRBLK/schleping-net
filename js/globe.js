@@ -31,10 +31,10 @@ export function createGlobe(canvas, opts = {}) {
   let dirty = true, lastInput = 0, anim = null, arcT0 = performance.now(), running = true;
   const maxZoom = () => (opts.maxZoom ? opts.maxZoom() : 7.5);
 
-  const colorOf = (p) => (p.kind === 'home' ? theme.home : p.kind === 'pin' ? theme.pin : p.kind === 'bag' ? theme.bag : theme.route);
+  const colorOf = (p) => (p.kind === 'home' ? theme.home : p.kind === 'pin' ? theme.pin : p.kind === 'outpost' ? theme.outpost : p.kind === 'bag' ? theme.bag : theme.route);
   function readTheme() {
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
-    theme = { wire: v('--wire'), wireFine: v('--wire-fine'), land: v('--land'), sphere: v('--sphere'), rim: v('--rim'), neon: v('--neon'), home: v('--c-schleper') || v('--neon'), route: v('--c-schlep') || v('--neon'), pin: v('--c-pin') || v('--neon'), bag: v('--neon'), rings: [1, 2, 3, 4, 5, 6].map((i) => v('--ring-' + i)), glow: Number.isFinite(parseFloat(v('--glow'))) ? parseFloat(v('--glow')) : 1, ink: v('--ink'), dim: v('--dim'), bg: v('--bg'), font: v('--mono') };
+    theme = { wire: v('--wire'), wireFine: v('--wire-fine'), land: v('--land'), sphere: v('--sphere'), rim: v('--rim'), neon: v('--neon'), home: v('--c-schleper') || v('--neon'), route: v('--c-schlep') || v('--neon'), pin: v('--c-pin') || v('--neon'), outpost: v('--c-outpost') || v('--neon'), bag: v('--neon'), rings: [1, 2, 3, 4, 5, 6].map((i) => v('--ring-' + i)), glow: Number.isFinite(parseFloat(v('--glow'))) ? parseFloat(v('--glow')) : 1, ink: v('--ink'), dim: v('--dim'), bg: v('--bg'), font: v('--mono') };
     dirty = true;
   }
   function resize() {
@@ -95,6 +95,10 @@ export function createGlobe(canvas, opts = {}) {
         ctx.beginPath();
         for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? 3.2 : 7.5; ctx.lineTo(xy[0] + rr * Math.cos(a), xy[1] + rr * Math.sin(a)); }
         ctx.closePath(); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12 * theme.glow; ctx.fill();
+      } else if (p.kind === 'outpost') {
+        // outposts: a small diamond
+        ctx.beginPath(); ctx.moveTo(xy[0], xy[1] - 5); ctx.lineTo(xy[0] + 5, xy[1]); ctx.lineTo(xy[0], xy[1] + 5); ctx.lineTo(xy[0] - 5, xy[1]); ctx.closePath();
+        ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = hot ? 2.2 : 1.6; ctx.stroke();
       } else if (p.kind === 'pin') {
         ctx.beginPath(); ctx.rect(xy[0] - 3.5, xy[1] - 3.5, 7, 7); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
       } else {
@@ -191,6 +195,12 @@ export function createGlobe(canvas, opts = {}) {
       projection.translate([W / 2, H / 2]).scale(k).rotate([rot[0], rot[1], 0]);
       const xy = projection(lngLat), r = canvas.getBoundingClientRect();
       return xy ? [r.left + xy[0], r.top + xy[1]] : null;
+    },
+    // Is [lng, lat] on the visible face of the globe and inside the canvas?
+    inView(lngLat) {
+      if (!visible(lngLat[0], lngLat[1])) return false;
+      projection.translate([W / 2, H / 2]).scale(k).rotate([rot[0], rot[1], 0]);
+      const xy = projection(lngLat); return !!xy && xy[0] >= 0 && xy[1] >= 0 && xy[0] <= W && xy[1] <= H;
     },
     get baseScale() { return baseK; },
     get scale() { return k; },

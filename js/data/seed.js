@@ -43,9 +43,23 @@ const MOMENTS = {
   'Float plane week': [['note', 'Weight limit', 'Pilot weighed every bag. The Black Hole made it with 200 g to spare.', '2026-07-05']],
 };
 
+// Sample outposts. Fictional names in real cities, nudged off the city centre.
+const OUTPOSTS = [
+  ['Ginza Case Clinic', 'repair', 'Tokyo', 0.012, 0.06, 'carryon_cleo', 'Wheel swapped while I waited.'],
+  ['Kuramae Canvas Works', 'shop', 'Tokyo', 0.03, 0.1, 'strapwise', 'Small-batch totes, sewn upstairs.'],
+  ['Shinjuku Bag Drop', 'storage', 'Tokyo', 0.01, 0.0, 'strapwise', 'Coin lockers fill up by 10. This place never does.'],
+  ['Marais Maroquinerie', 'repair', 'Paris', 0.008, 0.01, 'carryon_cleo', 'Re-stitched a Pliage handle overnight.'],
+  ['Canal Saint-Martin Outfitters', 'shop', 'Paris', 0.02, 0.015, 'carryon_cleo', 'Good rolltops, better coffee next door.'],
+  ['Lapa Luggage Lockers', 'storage', 'Lisbon', -0.005, -0.01, 'carryon_cleo', 'Cheap, staffed, open late.'],
+  ['Mission Mending Co.', 'repair', 'San Francisco', -0.015, 0.0, 'duffel_dana', 'Zips, straps, buckles. Fair prices.'],
+  ['Hayes Valley Supply', 'shop', 'San Francisco', 0.0, -0.01, 'duffel_dana', 'Packs you can try with weight in them.'],
+  ['Palermo Mochilas', 'shop', 'Buenos Aires', -0.01, -0.02, 'tumbleweed_tom', 'Leather daypacks made on site.'],
+  ['Södermalm Sömnad', 'repair', 'Stockholm', -0.01, 0.01, 'harbour_hana', 'Fixed a torn duffel base in an afternoon.'],
+];
+
 export function demoWorld() {
   const { brands, models } = catalogRows();
-  const t = { schlepers: [], brands, models, bags: [], schleps: [], moments: [], votes: [], follows: [] };
+  const t = { schlepers: [], brands, models, bags: [], schleps: [], moments: [], votes: [], follows: [], outposts: [] };
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   PEOPLE.forEach(([handle, name, home, bio, bags, schleps], i) => {
@@ -70,6 +84,12 @@ export function demoWorld() {
   const cast = (type, id) => ids.forEach((voter) => { const r = rand(); if (r > 0.45) t.votes.push({ id: 'v' + t.votes.length, schleper_id: voter, target_type: type, target_id: id, value: r > 0.55 ? 1 : -1, created_at: '2026-11-01' }); });
   t.bags.forEach((b) => cast('bag', b.id));
   t.schleps.forEach((s) => cast('schlep', s.id));
+  OUTPOSTS.forEach(([name, kind, cityName, dLat, dLng, handle, note], i) => {
+    const c = cityByName(cityName); if (!c) return;
+    const owner = t.schlepers.find((x) => x.handle === handle) || t.schlepers[i % t.schlepers.length];
+    t.outposts.push({ id: 'op_demo_' + i, schleper_id: owner.id, name, kind, address: '', city: c.label, cc: c.cc, lat: +(c.lat + dLat).toFixed(5), lng: +(c.lng + dLng).toFixed(5), note, created_at: '2026-11-0' + (1 + (i % 9)) });
+    cast('outpost', 'op_demo_' + i);
+  });
   ids.forEach((a) => ids.forEach((b) => { if (a !== b && rand() > 0.78) t.follows.push({ id: 'f' + t.follows.length, follower_id: a, followee_id: b, created_at: '2026-11-01' }); }));
   return t;
 }

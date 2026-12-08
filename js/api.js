@@ -27,11 +27,11 @@ export function setDemoMode(on) {
 
 // Mirrors the Settings and Levels tabs of the config sheet; the live backend sends the real values.
 export const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
-  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1 };
+  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1, outpost_added: 20 };
 export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
   scheme: 'tron', tagline: 'The whole world of schlepping', announcement: '', points: DEFAULT_POINTS,
   levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 250 }, { name: 'Wanderer', min: 750 }, { name: 'Voyager', min: 2000 }, { name: 'Nomad', min: 5000 }, { name: 'Globetrotter', min: 12000 }, { name: 'Legend of the Trunk', min: 30000 }] };
-export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
+export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], outposts: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
 let idToken = null;
 export const setToken = (t) => { idToken = t; };
 export const hasToken = () => !!idToken;
@@ -154,6 +154,7 @@ function snapshot() {
     if (demoMe && v.schleper_id === demoMe) myVotes[k] = Number(v.value);
   }
   db.repairs = db.repairs || [];
+  if (!db.outposts) { const fresh = demoWorld(); db.outposts = fresh.outposts; db.votes.push(...fresh.votes.filter((v) => v.target_type === 'outpost')); }
   const { votes, ...pub } = db;
   const me = demoMe && db.schlepers.some((s) => s.id === demoMe) ? demoMe : null;
   const out = JSON.parse(JSON.stringify({ ...pub, scores, myVotes, me, signedIn: !!demoMe }));
@@ -167,6 +168,18 @@ function snapshot() {
   return out;
 }
 
+export const OUTPOST_KINDS = ['shop', 'repair', 'storage'];
+export const PIN_CATEGORIES = ['restaurant', 'cafe', 'fun', 'store'];
+function demoOutpost(p) {
+  const name = str(p.name, 80);
+  if (!name) return { error: 'Give the outpost a name' };
+  if (!OUTPOST_KINDS.includes(p.kind)) return { error: 'Pick what kind of outpost it is' };
+  if (p.lat === '' || p.lat == null || !isFinite(p.lat) || !isFinite(p.lng)) return { error: 'Find the outpost on the map first' };
+  const lat = Math.round(p.lat * 1e5) / 1e5, lng = Math.round(p.lng * 1e5) / 1e5;
+  if (db.outposts.some((o) => o.name.toLowerCase() === name.toLowerCase() && Math.abs(o.lat - lat) < 0.0015 && Math.abs(o.lng - lng) < 0.0015)) return { error: 'That outpost is already saved. Upvote it instead.' };
+  db.outposts.push({ id: uid('op'), schleper_id: demoMe, name, kind: p.kind, address: str(p.address, 160), city: str(p.city, 80), cc: /^[A-Z]{2}$/.test(p.cc || '') ? p.cc : '', lat, lng, note: str(p.note, 300), created_at: today() });
+  return {};
+}
 function demoCall(action, p) {
   if (!db) loadDemo();
   const fail = (error) => ({ ok: false, error });
@@ -225,11 +238,19 @@ function demoCall(action, p) {
       if (route.error) return fail(route.error);
       const dests = route.stops.filter((x) => !x.return), last = dests[dests.length - 1];
       const mine = new Set(db.bags.filter((b) => b.schleper_id === demoMe).map((b) => b.id));
-      db.schleps.push({ id: uid('sch'), schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${last.label}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
+      const schId = uid('sch');
+      db.schleps.push({ id: schId, schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${last.label}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
         dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: today(),
         stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '', private: p.private ? 'TRUE' : '' });
+      (Array.isArray(p.pins) ? p.pins : []).slice(0, 12).forEach((x) => {
+        if (!x || !isFinite(x.lat) || !isFinite(x.lng) || x.lat === '' || !PIN_CATEGORIES.includes(x.category)) return;
+        db.moments.push({ id: uid('mo'), schlep_id: schId, kind: 'pin', category: x.category, title: str(x.name || x.place, 80), note: str(x.note, 500), date: str(x.date, 10), place: str(x.place, 80), lat: Number(x.lat), lng: Number(x.lng), image_url: '', created_at: today(), proof: '', proof_cc: '', pin_cc: /^[A-Z]{2}$/.test(x.cc || '') ? x.cc : '' });
+        if (x.category === 'store') demoOutpost({ name: x.name || x.place, kind: 'shop', city: x.city, cc: x.cc, lat: x.lat, lng: x.lng, note: x.note });
+      });
       break;
     }
+    case 'addOutpost': { const r = demoOutpost(p); if (r.error) return fail(r.error); break; }
+    case 'deleteOutpost': db.outposts = db.outposts.filter((o) => !(o.id === p.id && o.schleper_id === demoMe)); db.votes = db.votes.filter((v) => !(v.target_type === 'outpost' && v.target_id === p.id)); break;
     case 'setPrivate': {
       const list = p.kind === 'bag' ? db.bags : p.kind === 'schlep' ? db.schleps : null;
       if (!list) return fail('Unknown item');
@@ -256,7 +277,8 @@ function demoCall(action, p) {
         pin_cc = /^[A-Z]{2}$/.test(p.pin_cc || '') ? p.pin_cc : '';
         if ((pr.source === 'gps' || pr.source === 'photo') && /^[A-Z]{2}$/.test(pr.cc || '')) { proof = pr.source; proof_cc = pr.cc; }
       }
-      db.moments.push({ id: uid('mo'), schlep_id: s.id, kind: p.kind, title: str(p.title, 80), note: str(p.note, 500), date: str(p.date, 10), place: str(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: p.image_data || '', created_at: today(), proof, proof_cc, pin_cc });
+      db.moments.push({ id: uid('mo'), schlep_id: s.id, kind: p.kind, title: str(p.title, 80), note: str(p.note, 500), date: str(p.date, 10), place: str(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: p.image_data || '', created_at: today(), proof, proof_cc, pin_cc, category: p.kind === 'pin' && PIN_CATEGORIES.includes(p.category) ? p.category : '' });
+      if (p.kind === 'pin' && p.category === 'store') demoOutpost({ name: p.title || p.place, kind: 'shop', city: p.place, cc: pin_cc, lat: p.lat, lng: p.lng, note: p.note });
       break;
     }
     case 'addRepair': {
@@ -271,7 +293,7 @@ function demoCall(action, p) {
     }
     case 'deleteRepair': db.repairs = (db.repairs || []).filter((r) => !(r.id === p.id && r.schleper_id === demoMe)); break;
     case 'vote': {
-      if (!['bag', 'schlep'].includes(p.target_type) || ![1, -1].includes(p.value)) return fail('Bad vote');
+      if (!['bag', 'schlep', 'outpost'].includes(p.target_type) || ![1, -1].includes(p.value)) return fail('Bad vote');
       const i = db.votes.findIndex((v) => v.schleper_id === demoMe && v.target_type === p.target_type && v.target_id === p.target_id);
       const prev = i >= 0 ? Number(db.votes[i].value) : 0;
       if (i >= 0) db.votes.splice(i, 1);

@@ -52,3 +52,37 @@ export function searchCities(q, limit = 6) {
   return [...starts, ...has].slice(0, limit);
 }
 export const cityByName = (name) => CITIES.find((c) => c.name === name);
+
+// Main airport for each built-in city, for auto-generated schlep titles like "SFO → OSL → KEF".
+const IATA = {
+  'San Francisco': 'SFO', 'Los Angeles': 'LAX', 'San Diego': 'SAN', 'Seattle': 'SEA', 'Portland': 'PDX', 'Denver': 'DEN', 'Austin': 'AUS', 'Chicago': 'ORD',
+  'New York': 'JFK', 'Boston': 'BOS', 'Miami': 'MIA', 'Honolulu': 'HNL', 'Anchorage': 'ANC', 'New Orleans': 'MSY', 'Washington': 'IAD', 'Atlanta': 'ATL',
+  'Vancouver': 'YVR', 'Toronto': 'YYZ', 'Montréal': 'YUL', 'Mexico City': 'MEX', 'Oaxaca': 'OAX', 'Havana': 'HAV', 'Bogotá': 'BOG', 'Medellín': 'MDE',
+  'Lima': 'LIM', 'Cusco': 'CUZ', 'Quito': 'UIO', 'Santiago': 'SCL', 'Buenos Aires': 'EZE', 'Ushuaia': 'USH', 'São Paulo': 'GRU', 'Rio de Janeiro': 'GIG',
+  'Montevideo': 'MVD', 'La Paz': 'LPB', 'Reykjavík': 'KEF', 'Dublin': 'DUB', 'London': 'LHR', 'Edinburgh': 'EDI', 'Lisbon': 'LIS', 'Porto': 'OPO',
+  'Madrid': 'MAD', 'Barcelona': 'BCN', 'Paris': 'CDG', 'Marseille': 'MRS', 'Amsterdam': 'AMS', 'Brussels': 'BRU', 'Berlin': 'BER', 'Munich': 'MUC',
+  'Hamburg': 'HAM', 'Zürich': 'ZRH', 'Vienna': 'VIE', 'Prague': 'PRG', 'Copenhagen': 'CPH', 'Stockholm': 'ARN', 'Oslo': 'OSL', 'Tromsø': 'TOS',
+  'Helsinki': 'HEL', 'Tallinn': 'TLL', 'Warsaw': 'WAW', 'Kraków': 'KRK', 'Budapest': 'BUD', 'Rome': 'FCO', 'Milan': 'MXP', 'Florence': 'FLR',
+  'Naples': 'NAP', 'Athens': 'ATH', 'Istanbul': 'IST', 'Tbilisi': 'TBS', 'Kyiv': 'KBP', 'Bucharest': 'OTP', 'Marrakesh': 'RAK', 'Casablanca': 'CMN',
+  'Cairo': 'CAI', 'Tunis': 'TUN', 'Dakar': 'DSS', 'Accra': 'ACC', 'Lagos': 'LOS', 'Addis Ababa': 'ADD', 'Nairobi': 'NBO', 'Zanzibar': 'ZNZ',
+  'Kigali': 'KGL', 'Cape Town': 'CPT', 'Johannesburg': 'JNB', 'Windhoek': 'WDH', 'Antananarivo': 'TNR', 'Tel Aviv': 'TLV', 'Amman': 'AMM', 'Dubai': 'DXB',
+  'Doha': 'DOH', 'Muscat': 'MCT', 'Tashkent': 'TAS', 'Almaty': 'ALA', 'Karachi': 'KHI', 'Lahore': 'LHE', 'Delhi': 'DEL', 'Mumbai': 'BOM',
+  'Bengaluru': 'BLR', 'Kolkata': 'CCU', 'Kathmandu': 'KTM', 'Colombo': 'CMB', 'Dhaka': 'DAC', 'Bangkok': 'BKK', 'Chiang Mai': 'CNX', 'Hanoi': 'HAN',
+  'Ho Chi Minh City': 'SGN', 'Phnom Penh': 'PNH', 'Kuala Lumpur': 'KUL', 'Singapore': 'SIN', 'Jakarta': 'CGK', 'Denpasar': 'DPS', 'Manila': 'MNL', 'Hong Kong': 'HKG',
+  'Shanghai': 'PVG', 'Beijing': 'PEK', 'Chengdu': 'TFU', 'Taipei': 'TPE', 'Seoul': 'ICN', 'Busan': 'PUS', 'Tokyo': 'HND', 'Kyoto': 'UKY',
+  'Osaka': 'KIX', 'Sapporo': 'CTS', 'Ulaanbaatar': 'UBN', 'Sydney': 'SYD', 'Melbourne': 'MEL', 'Perth': 'PER', 'Hobart': 'HBA', 'Auckland': 'AKL',
+  'Queenstown': 'ZQN', 'Nadi': 'NAN', 'Papeete': 'PPT',
+};
+// A place's airport code: its own city's, else the nearest listed city within ~150 km, else the
+// first three letters of its name.
+export function airportCode(label, lat, lng) {
+  const name = String(label || '').split(/[·,]/)[0].trim();
+  const own = CITIES.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (own && IATA[own.name]) return IATA[own.name];
+  if (isFinite(lat) && isFinite(lng) && lat !== '' && lat != null) {
+    let best = null, bd = Infinity;
+    for (const c of CITIES) { const d = Math.hypot(c.lat - lat, (c.lng - lng) * Math.cos((lat * Math.PI) / 180)) * 111; if (d < bd) { bd = d; best = c; } }
+    if (best && bd < 150 && IATA[best.name]) return IATA[best.name];
+  }
+  return name.normalize('NFD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || '???';
+}
