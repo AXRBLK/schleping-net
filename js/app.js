@@ -322,11 +322,15 @@ function setFavicon() {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${bg}"/><g fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12.5 10.5c0-5 7-5 7 0"/><path d="M7 10.5h18v15a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 7 25.5z"/><rect x="8.6" y="13" width="6.4" height="12.6" rx="1"/><rect x="17" y="13" width="6.4" height="5.6" rx="1"/><rect x="17" y="20" width="6.4" height="5.6" rx="1"/></g></svg>`;
   const link = document.querySelector('link[rel="icon"]'); if (link) link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
-// "Schlepping" only reads naturally in English and languages that share the root (German
-// schleppen, Dutch slepen, Yiddish). Everywhere else we translate "carrying" instead, so the
-// tagline doesn't come back with an untranslated English word in the middle.
-const SCHLEP_LANGS = new Set(['en', 'de', 'nl', 'yi']);
-const taglineSource = (s) => (SCHLEP_LANGS.has(baseLang(getLang())) ? s : String(s).replace(/schle?p+ing/gi, (w) => (w[0] === 'S' ? 'Carrying' : 'carrying')));
+// Tagline: translate it as written. If the translator has no word for "schlepping" and hands it
+// back untouched, translate the "carrying" version instead. English always keeps "schlepping".
+const carryVersion = (s) => String(s).replace(/schle?p+ing/gi, (w) => (w[0] === 'S' ? 'Carrying' : 'carrying'));
+function taglineText(src) {
+  if (baseLang(getLang()) === 'en') return src;
+  const first = t(src);
+  if (first === src) return src;                        // translation still loading
+  return /schle?p+ing/i.test(first) ? t(carryVersion(src)) : first; // German "Schleppens" counts as translated
+}
 function renderTop() {
   applyScheme();
   const m = me(), a = [];
@@ -348,7 +352,7 @@ function renderTop() {
   if (LOCAL) banner.innerHTML = `${esc(t('Offline demo: sample schlepers only; changes stay in this browser.'))}<button data-act="reset-demo">${esc(t('Reset'))}</button>`;
   else if (DEMO) banner.innerHTML = `${esc(t('Demo: fictional sample schlepers are mixed in with real ones. Switch to Live to see real activity only.'))}`;
   // Demo / live switch (only offered when a live backend is configured).
-  $('#tagline').textContent = cfg().tagline ? t(taglineSource(cfg().tagline)) : '';
+  $('#tagline').textContent = cfg().tagline ? taglineText(cfg().tagline) : '';
   const ann = $('#announce');
   ann.hidden = !cfg().announcement;
   if (cfg().announcement) ann.textContent = t(cfg().announcement);
