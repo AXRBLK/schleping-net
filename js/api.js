@@ -26,9 +26,11 @@ export function setDemoMode(on) {
 }
 
 // Mirrors the Settings and Levels tabs of the config sheet; the live backend sends the real values.
+export const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
+  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1 };
 export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: 'The whole world of schlepping', announcement: '',
-  levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 25 }, { name: 'Wanderer', min: 75 }, { name: 'Voyager', min: 200 }, { name: 'Nomad', min: 500 }, { name: 'Globetrotter', min: 1200 }, { name: 'Legend of the Trunk', min: 3000 }] };
+  tagline: 'The whole world of schlepping', announcement: '', points: DEFAULT_POINTS,
+  levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 250 }, { name: 'Wanderer', min: 750 }, { name: 'Voyager', min: 2000 }, { name: 'Nomad', min: 5000 }, { name: 'Globetrotter', min: 12000 }, { name: 'Legend of the Trunk', min: 30000 }] };
 export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
 let idToken = null;
 export const setToken = (t) => { idToken = t; };
@@ -38,9 +40,10 @@ function adopt(w) {
   const num = (v) => (v === '' || v == null ? null : Number(v));
   w.schlepers.forEach((s) => { s.home_lat = num(s.home_lat); s.home_lng = num(s.home_lng); });
   w.schleps.forEach((s) => { ['origin_lat', 'origin_lng', 'dest_lat', 'dest_lng'].forEach((k) => (s[k] = num(s[k]))); });
-  w.moments.forEach((m) => { m.lat = num(m.lat); m.lng = num(m.lng); m.points = Number(m.points) || 0; });
-  w.repairs = (w.repairs || []).map((r) => ({ ...r, points: Number(r.points) || 0 }));
+  w.moments.forEach((m) => { m.lat = num(m.lat); m.lng = num(m.lng); });
+  w.repairs = w.repairs || [];
   w.config = { ...DEFAULT_CONFIG, ...(w.config || {}) };
+  w.config.points = { ...DEFAULT_POINTS, ...((w.config && w.config.points) || {}) };
   Object.assign(world, w);
   return world;
 }
@@ -100,20 +103,26 @@ const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 10);
 const today = () => new Date().toISOString().slice(0, 10);
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
-// Mirrors stops_() in backend/Code.gs: each stop's start date ends the stop before it.
+// Mirrors stops_() in backend/Code.gs: arrival dates in order; optional return leg.
 export function routeStops(p) {
   const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
+  const okPt = (x) => x && x.lat !== '' && x.lat != null && isFinite(x.lat) && isFinite(x.lng);
   const list = Array.isArray(p.stops) && p.stops.length ? p.stops : [{ label: p.dest_city, lat: p.dest_lat, lng: p.dest_lng }];
   if (list.length > 12) return { error: 'A schlep can have up to 12 stops' };
   const start = d(p.start_date), end = d(p.end_date), out = [];
   for (let i = 0; i < list.length; i++) {
     const x = list[i] || {};
-    if (!str(x.label, 80) || x.lat === '' || x.lat == null || !isFinite(x.lat) || !isFinite(x.lng)) return { error: i ? 'Pick a city for every stop, or remove the empty one' : 'Pick a destination' };
-    out.push({ label: str(x.label, 80), lat: Math.round(x.lat * 1e4) / 1e4, lng: Math.round(x.lng * 1e4) / 1e4, start: i ? d(x.start) : start, end: '' });
+    if (!str(x.label, 80) || !okPt(x)) return { error: i ? 'Pick a city for every stop, or remove the empty one' : 'Pick a destination' };
+    out.push({ label: str(x.label, 80), lat: Math.round(x.lat * 1e4) / 1e4, lng: Math.round(x.lng * 1e4) / 1e4, start: d(x.start) || (i ? '' : start), end: '' });
   }
   out.forEach((x, i) => { x.end = i < out.length - 1 ? out[i + 1].start : end; });
-  const dates = [start, ...out.slice(1).map((x) => x.start), end].filter(Boolean);
-  for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return { error: 'Stop dates need to run in order' };
+  const dates = [start, ...out.map((x) => x.start), end].filter(Boolean);
+  for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return { error: 'Dates need to run in order' };
+  const r = p.return;
+  if (r && (r.label || r.lat !== undefined)) {
+    if (!str(r.label, 80) || !okPt(r)) return { error: 'Pick where the trip ends, or clear it for a one-way trip' };
+    out.push({ label: str(r.label, 80), lat: Math.round(r.lat * 1e4) / 1e4, lng: Math.round(r.lng * 1e4) / 1e4, start: end, end, return: true });
+  }
   return { stops: out };
 }
 
@@ -203,7 +212,7 @@ function demoCall(action, p) {
       if (!num(p.origin_lat) || !num(p.origin_lng) || !str(p.origin_city, 80)) return fail('Pick where the schlep starts');
       const route = routeStops(p);
       if (route.error) return fail(route.error);
-      const last = route.stops[route.stops.length - 1];
+      const dests = route.stops.filter((x) => !x.return), last = dests[dests.length - 1];
       const mine = new Set(db.bags.filter((b) => b.schleper_id === demoMe).map((b) => b.id));
       db.schleps.push({ id: uid('sch'), schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${last.label}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
         dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: today(),
@@ -222,14 +231,13 @@ function demoCall(action, p) {
       const hasPt = p.lat !== '' && p.lat != null && isFinite(p.lat) && isFinite(p.lng);
       if (p.kind === 'pin' && !hasPt) return fail('A pin needs a place');
       // Demo mode has no Google backend, so the browser supplies both country codes.
-      let proof = '', proof_cc = '', pin_cc = '', points = 0;
+      let proof = '', proof_cc = '', pin_cc = '';
       if (p.kind === 'pin') {
         const pr = p.proof || {};
         pin_cc = /^[A-Z]{2}$/.test(p.pin_cc || '') ? p.pin_cc : '';
         if ((pr.source === 'gps' || pr.source === 'photo') && /^[A-Z]{2}$/.test(pr.cc || '')) { proof = pr.source; proof_cc = pr.cc; }
-        points = proof_cc && pin_cc && proof_cc === pin_cc ? DEFAULT_CONFIG.pin_points_in_country : DEFAULT_CONFIG.pin_points_elsewhere;
       }
-      db.moments.push({ id: uid('mo'), schlep_id: s.id, kind: p.kind, title: str(p.title, 80), note: str(p.note, 500), date: str(p.date, 10), place: str(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: p.image_data || '', created_at: today(), proof, proof_cc, pin_cc, points });
+      db.moments.push({ id: uid('mo'), schlep_id: s.id, kind: p.kind, title: str(p.title, 80), note: str(p.note, 500), date: str(p.date, 10), place: str(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: p.image_data || '', created_at: today(), proof, proof_cc, pin_cc });
       break;
     }
     case 'addRepair': {
@@ -239,7 +247,7 @@ function demoCall(action, p) {
       const parts = (Array.isArray(p.parts) ? p.parts : String(p.parts || '').split(/[,;]/)).map((x) => str(x, 40)).filter(Boolean).slice(0, 10).join(', ');
       db.repairs = db.repairs || [];
       db.repairs.push({ id: uid('rp'), bag_id: bag.id, schleper_id: demoMe, date: str(p.date, 10), title: str(p.title, 80), story: str(p.story, 1000), method: str(p.method, 40), parts,
-        image_url: p.image_data || '', points: DEFAULT_CONFIG.repair_points + (p.image_data ? DEFAULT_CONFIG.repair_photo_bonus : 0), created_at: today() });
+        image_url: p.image_data || '', created_at: today() });
       break;
     }
     case 'deleteRepair': db.repairs = (db.repairs || []).filter((r) => !(r.id === p.id && r.schleper_id === demoMe)); break;

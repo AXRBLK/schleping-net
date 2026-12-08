@@ -125,13 +125,17 @@ function world_(meId, signedIn) {
 
 /* ---------- config sheet: settings, levels, demo data (cached for a minute) ---------- */
 const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
-  pin_points_in_country: 20, pin_points_elsewhere: 2, repair_points: 10, repair_photo_bonus: 10, tagline: '', announcement: '' };
+  tagline: '', announcement: '' };
+// Points tab: every way to earn points. Scores are worked out in the browser from these
+// numbers and the facts in the database, so editing a value re-scores everyone.
+const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
+  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1 };
 let cfg_ = null;
 function config_() {
   if (cfg_) return cfg_;
   const cache = CacheService.getScriptCache(), hit = cache.get('config_v1');
   if (hit) { cfg_ = JSON.parse(hit); return cfg_; }
-  const settings = JSON.parse(JSON.stringify(DEFAULTS)), levels = [], demo = { schlepers: [], bags: [], schleps: [] };
+  const settings = JSON.parse(JSON.stringify(DEFAULTS)), points = JSON.parse(JSON.stringify(DEFAULT_POINTS)), levels = [], demo = { schlepers: [], bags: [], schleps: [] };
   try {
     const book = SpreadsheetApp.openById(CONFIG_SHEET_ID);
     const table = function (name) {
@@ -144,12 +148,13 @@ function config_() {
       const d = DEFAULTS[k], v = r.value;
       settings[k] = typeof d === 'boolean' ? /^(true|yes|on|1)$/i.test(v) : typeof d === 'number' ? (isFinite(v) && v !== '' ? Number(v) : d) : str_(v, 300);
     });
+    table('Points').forEach(function (r) { if (r.rule in DEFAULT_POINTS && r.points !== '' && isFinite(r.points)) points[r.rule] = Number(r.points); });
     table('Levels').forEach(function (r) { if (r.level && isFinite(r.min_points)) levels.push({ name: str_(r.level, 40), min: Number(r.min_points) }); });
     demo.schlepers = table('Demo Schlepers'); demo.bags = table('Demo Bags'); demo.schleps = table('Demo Schleps');
   } catch (e) { /* config sheet unreachable: run on defaults */ }
   if (!levels.length) levels.push({ name: 'Schleper', min: 0 });
   levels.sort(function (a, b) { return a.min - b.min; });
-  cfg_ = { settings: settings, demo: demo, public: Object.assign({}, settings, { levels: levels }) };
+  cfg_ = { settings: settings, demo: demo, public: Object.assign({}, settings, { levels: levels, points: points }) };
   try { cache.put('config_v1', JSON.stringify(cfg_), 60); } catch (e) { /* too big to cache: fine */ }
   return cfg_;
 }
@@ -294,7 +299,7 @@ function handle_(req) {
         if (!geo_(p.origin_lat, p.origin_lng) || !str_(p.origin_city, 80)) return fail('Pick where the schlep starts');
         const route = stops_(p);
         if (route.error) return fail(route.error);
-        const last = route.stops[route.stops.length - 1];
+        const dests = route.stops.filter(function (x) { return !x.return; }), last = dests[dests.length - 1];
         const mine = {}; rows_('Bags').forEach(function (b) { if (b.schleper_id === me.id) mine[b.id] = 1; });
         append_('Schleps', { id: uid_('sch'), schleper_id: me.id, title: str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + last.label), origin_city: str_(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
           dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: date_(p.start_date), end_date: date_(p.end_date), bag_ids: String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','), notes: str_(p.notes, 500), created_at: now_(),
@@ -318,13 +323,13 @@ function handle_(req) {
         const hasPt = geo_(p.lat, p.lng);
         if (p.kind === 'pin' && !hasPt) return fail('A pin needs a place');
         const id = uid_('mo'), img = saveImage_(p.kind === 'pic' || p.kind === 'pin' ? p.image_data : '', id);
-        // Pins earn points; proof (phone location or a photo's GPS) in the pin's own country earns the most.
+        // Record the proof (phone location or a photo's GPS) and both countries; a pin is verified
+        // when they match. Points come from the Points tab of the config sheet, scored live.
         let proof = '', proofCc = '', pinCc = '', points = '';
         if (p.kind === 'pin') {
-          const cfg = config_().settings, pr = p.proof || {};
+          const pr = p.proof || {};
           pinCc = countryOf_(p.lat, p.lng) || (/^[A-Z]{2}$/.test(p.pin_cc || '') ? p.pin_cc : '');
           if ((pr.source === 'gps' || pr.source === 'photo') && geo_(pr.lat, pr.lng)) { proof = pr.source; proofCc = countryOf_(pr.lat, pr.lng); }
-          points = proofCc && pinCc && proofCc === pinCc ? cfg.pin_points_in_country : cfg.pin_points_elsewhere;
         }
         append_('Moments', { id: id, schlep_id: s.id, kind: p.kind, title: str_(p.title, 80), note: str_(p.note, 500), date: date_(p.date), place: str_(p.place, 80), lat: hasPt ? Number(p.lat) : '', lng: hasPt ? Number(p.lng) : '', image_url: img.url, image_file_id: img.id, created_at: now_(), proof: proof, proof_cc: proofCc, pin_cc: pinCc, points: points });
         break;
@@ -338,7 +343,7 @@ function handle_(req) {
         const parts = (Array.isArray(p.parts) ? p.parts : String(p.parts || '').split(/[,;]/)).map(function (x) { return str_(x, 40); }).filter(String).slice(0, 10).join(', ');
         const id = uid_('rp'), img = saveImage_(p.image_data, id);
         append_('Repairs', { id: id, bag_id: bag.id, schleper_id: me.id, date: date_(p.date), title: str_(p.title, 80), story: str_(p.story, 1000), method: str_(p.method, 40), parts: parts,
-          image_url: img.url, image_file_id: img.id, points: cfg.repair_points + (img.url ? cfg.repair_photo_bonus : 0), created_at: now_() });
+          image_url: img.url, image_file_id: img.id, points: '', created_at: now_() });
         break;
       }
       case 'deleteRepair': {
@@ -527,10 +532,11 @@ function translateContent_(lang, items) {
 }
 
 /**
- * Multi-city route. p.stops = [{label, lat, lng, start}] in order; the first is "To" and starts
- * on the trip's start date. Each later stop's start date ends the stop before it; the trip's
- * end date ends the last one. A one-stop trip may also come as dest_city/dest_lat/dest_lng.
- * Mirrored in js/api.js.
+ * Route. p.stops = [{label, lat, lng, start}] in order, where start is the arrival date (the
+ * first stop defaults to the trip's start date). Each arrival ends the stop before it; the
+ * return date ends the last one. p.return = {label, lat, lng}: where the trip ends, usually
+ * home; leave it out for a one-way trip. It's stored as a final stop marked return: true.
+ * A one-stop trip may also come as dest_city/dest_lat/dest_lng. Mirrored in js/api.js.
  */
 function stops_(p) {
   let list = Array.isArray(p.stops) && p.stops.length ? p.stops : [{ label: p.dest_city, lat: p.dest_lat, lng: p.dest_lng }];
@@ -539,11 +545,16 @@ function stops_(p) {
   for (let i = 0; i < list.length; i++) {
     const x = list[i] || {};
     if (!str_(x.label, 80) || !geo_(x.lat, x.lng)) return { error: i ? 'Pick a city for every stop, or remove the empty one' : 'Pick a destination' };
-    out.push({ label: str_(x.label, 80), lat: Math.round(Number(x.lat) * 1e4) / 1e4, lng: Math.round(Number(x.lng) * 1e4) / 1e4, start: i ? date_(x.start) : start, end: '' });
+    out.push({ label: str_(x.label, 80), lat: Math.round(Number(x.lat) * 1e4) / 1e4, lng: Math.round(Number(x.lng) * 1e4) / 1e4, start: date_(x.start) || (i ? '' : start), end: '' });
   }
   for (let i = 0; i < out.length; i++) out[i].end = i < out.length - 1 ? out[i + 1].start : end;
-  const dates = [start].concat(out.slice(1).map(function (x) { return x.start; }), [end]).filter(String);
-  for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return { error: 'Stop dates need to run in order' };
+  const dates = [start].concat(out.map(function (x) { return x.start; }), [end]).filter(String);
+  for (let i = 1; i < dates.length; i++) if (dates[i] < dates[i - 1]) return { error: 'Dates need to run in order' };
+  const r = p.return;
+  if (r && (r.label || r.lat !== undefined)) {
+    if (!str_(r.label, 80) || !geo_(r.lat, r.lng)) return { error: 'Pick where the trip ends, or clear it for a one-way trip' };
+    out.push({ label: str_(r.label, 80), lat: Math.round(Number(r.lat) * 1e4) / 1e4, lng: Math.round(Number(r.lng) * 1e4) / 1e4, start: end, end: end, return: true });
+  }
   return { stops: out };
 }
 
