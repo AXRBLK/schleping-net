@@ -483,3 +483,10 @@ html.translating #actions .lang-btn img { animation: langpulse 1s ease-in-out in
 .saved-by .link:hover { text-decoration: underline; }
 .statline { flex-wrap: wrap; }
 .row .outpost-name { padding: 0 !important; margin: 2px 0; }
+/* the left panel stays out of sight until the world has loaded, then slides in (desktop) */
+@media (min-width: 901px) {
+  #feed { transition: transform .55s cubic-bezier(.2, .8, .2, 1), opacity .4s ease; }
+  html.booting #feed { transform: translateX(calc(-100% - 24px)); opacity: 0; pointer-events: none; }
+}
+@media (max-width: 900px) { html.booting #feed { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { #feed { transition: opacity .2s ease; } html.booting #feed { transform: none; } }

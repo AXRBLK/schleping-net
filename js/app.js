@@ -1383,6 +1383,8 @@ async function boot() {
   state.signedIn = !!world.signedIn;
   adoptProfileLang();
   render();
+  // Data's in: let the left panel slide in (two frames so the hidden state paints first).
+  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('booting')));
   if (CFG.MAPS_API_KEY) {
     createMap($('#gmap'), CFG.MAPS_API_KEY, { exitZoom: EXIT_FLAT, onPick: (p) => onPick(p), onExit: (c, z) => leaveFlat(c, z) })
       .then((m) => { mapApi = m; setTheme(state.theme); })
