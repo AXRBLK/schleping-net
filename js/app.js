@@ -358,6 +358,18 @@ function taglineText(src) {
   if (first === src) return src;                        // translation still loading
   return /schle?p+ing/i.test(first) ? t(carryVersion(src)) : first; // German "Schleppens" counts as translated
 }
+// The search box sits centred in the header, unless the buttons (long in some languages) would
+// run into it; then it takes the space between the logo and the buttons instead.
+function fitSearch() {
+  const top = $('#top'), q = $('#top .search'), acts = $('#actions'), brand = $('#top .brandbox');
+  if (!top || !q || !acts) return;
+  top.classList.remove('search-inline');
+  if (window.innerWidth < 1000) return;
+  const a = q.getBoundingClientRect(), b = acts.getBoundingClientRect(), c = brand.getBoundingClientRect();
+  if (a.right + 12 > b.left || a.left - 12 < c.right) top.classList.add('search-inline');
+}
+window.addEventListener('resize', () => fitSearch());
+if (document.fonts) document.fonts.ready.then(() => fitSearch());
 function renderTop() {
   applyScheme();
   const m = me(), a = [];
@@ -370,6 +382,7 @@ function renderTop() {
   $('#theme-slot').innerHTML = `<button class="icon-btn" data-act="theme" title="${esc(themeLabel)}" aria-label="${esc(themeLabel)}">${toLight ? ICONS.sun : ICONS.moon}</button>`;
   if (cfg().translation) a.push(langButton());
   $('#actions').innerHTML = a.join('');
+  requestAnimationFrame(fitSearch);
   $('#q').placeholder = t('Find a schleper, brand, bag, tag or city');
   $('#q').setAttribute('aria-label', t('Search'));
   $('[data-act="zoom-in"]').setAttribute('aria-label', t('Zoom in'));

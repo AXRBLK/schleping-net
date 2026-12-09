@@ -41,7 +41,7 @@ textarea { resize: vertical; min-height: 60px; }
 #top { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; z-index: 5; pointer-events: none; }
 #top > * { pointer-events: auto; }
 .wordmark { font: 700 17px var(--mono); letter-spacing: .08em; border: 0; padding: 4px 2px; white-space: nowrap; }
-.wordmark span { color: var(--neon); }
+.wordmark .dot { color: var(--neon); letter-spacing: .08em; }
 .search { position: relative; flex: 0 1 340px; }
 .search input { background: var(--panel); backdrop-filter: blur(8px); }
 #actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
@@ -432,7 +432,7 @@ input.caps::placeholder { font-weight: 300; letter-spacing: .14em; }
 /* logo colour: the accent, except Canopy, where it takes the lime green */
 :root { --c-logo: var(--neon); }
 [data-scheme="canopy"] { --c-logo: #c2cf4a; } [data-theme="paper"][data-scheme="canopy"] { --c-logo: #6e8a14; }
-.wordmark .mark, .wordmark span { color: var(--c-logo) !important; }
+.wordmark .mark, .wordmark .dot { color: var(--c-logo) !important; }
 /* applied filter: hover swaps the label for "Clear filter" in white */
 .chip.filter-on { display: inline-grid; }
 .chip.filter-on > span { grid-area: 1 / 1; text-align: center; }
@@ -490,3 +490,5 @@ html.translating #actions .lang-btn img { animation: langpulse 1s ease-in-out in
 }
 @media (max-width: 900px) { html.booting #feed { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { #feed { transition: opacity .2s ease; } html.booting #feed { transform: none; } }
+/* when the buttons are too wide for a centred search, it sits between the logo and the buttons */
+@media (min-width: 1000px) { #top.search-inline .search { position: static; transform: none; flex: 1 1 auto; width: auto; min-width: 200px; max-width: 420px; margin: 0 16px; } }
