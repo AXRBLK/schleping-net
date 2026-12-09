@@ -78,6 +78,19 @@ function pointsBreakdown(sid, withPrivate = false) {
 }
 const schleperPoints = (sid) => sum(pointsBreakdown(sid), (x) => x.pts);
 const privatePointsGap = (sid) => sum(pointsBreakdown(sid, true), (x) => x.pts) - schleperPoints(sid);
+// Where each kind of point comes from, shown as a tooltip on its row in "How points work".
+const RULE_HOW = {
+  pin_verified: 'Open one of your schleps and tap "+ Note, pic, pin or date", then Pin. Share your location or add a photo taken there, and it counts as verified.',
+  pin_unverified: 'Drop a pin on any schlep: from "+ Note, pic, pin or date" on the schlep, or with "Pins along the way" when you log it.',
+  new_country: 'Your first verified pin in each country earns this bonus once.',
+  repair_with_photo: 'In your trunk, tap "+ repair" on a bag and add a photo of the fix, with what happened and how you fixed it.',
+  repair_no_photo: 'A repair logged on a bag without a photo.',
+  schlep_logged: 'Tap "+ Log schlep" at the top and add where you went.',
+  bag_added: 'Tap "+ Add bag" at the top to put a bag in your trunk.',
+  upvote_received: 'Other schlepers voting up your bags, schleps and outposts. Downvotes cancel them out.',
+  per_100_km: 'Distance across all your public schleps, every leg including the trip home.',
+  outpost_added: 'Save a bag shop, repair shop or luggage storage from the Outposts tab or a city panel. Store pins on a schlep count too.',
+};
 const RULE_LABEL = { pin_verified: 'Verified pins', pin_unverified: 'Other pins', new_country: 'New countries, verified', repair_with_photo: 'Repairs with a photo', repair_no_photo: 'Repairs without a photo', schlep_logged: 'Schleps logged', bag_added: 'Bags in the trunk', upvote_received: 'Upvotes received', per_100_km: 'Every 100 km', outpost_added: 'Outposts saved' };
 // Top cities: every public schlep credits the cities it arrives in with the km of the leg that
 // got there, the pins dropped nearest them, and any new-country bonus earned on those pins.
@@ -401,7 +414,7 @@ const closeLangMenu = () => { if (!$('#lang-pop').hidden) { $('#lang-pop').hidde
 
 function renderStats() {
   const total = world.schleps.reduce((n, s) => n + km(s), 0);
-  $('#stats').innerHTML = `<b>${world.schlepers.length}</b> ${esc(t('schlepers'))} · <b>${world.bags.length}</b> ${esc(t('bags'))} · <b>${world.schleps.length}</b> ${esc(t('schleps'))} · <b>${fmtKm(total)}</b> ${esc(t('km schlepped'))}`;
+  if (!state.loading) $('#stats').innerHTML = `<b>${world.schlepers.length}</b> ${esc(t('schlepers'))} · <b>${world.bags.length}</b> ${esc(t('bags'))} · <b>${world.schleps.length}</b> ${esc(t('schleps'))} · <b>${fmtKm(total)}</b> ${esc(t('km schlepped'))}`;
   $('#legend').innerHTML = `<span><i class="sch"></i>${esc(t('Schlepers'))}</span><span><i class="rt"></i>${esc(t('Schleps'))}</span><span><i class="pin"></i>${esc(t('Pins'))}</span><span><i class="op"></i>${esc(t('Outposts'))}</span>`;
   $('#view-label').textContent = state.flat ? t('FLAT · GOOGLE MAPS') : t('GLOBE');
 }
@@ -500,7 +513,7 @@ function levelBadge(sid) {
   return `<div class="level"><div class="lv-top"><span class="lv-name">${STAMP}${esc(t(cur.name))}</span><span class="mono">${p.toLocaleString(langTag())} ${esc(t('pts'))}</span></div>
     <div class="lv-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="mono">${next ? esc(t('{n} pts to {level}', { n: (next.min - p).toLocaleString(langTag()), level: t(next.name) })) : esc(t('Top level reached'))}</div>
-    <details class="how"><summary>${esc(t('How points work'))}</summary><table>${pointsBreakdown(sid).filter((x) => x.each || x.n).map((x) => `<tr><td>${esc(t(RULE_LABEL[x.rule]))}</td><td class="mono">${x.each} × ${x.n}</td><td class="mono">${x.pts.toLocaleString(langTag())}</td></tr>`).join('')}${gapRow(sid)}</table></details></div>`;
+    <details class="how"><summary>${esc(t('How points work'))}</summary><table>${pointsBreakdown(sid).filter((x) => x.each || x.n).sort((a, b) => b.each - a.each || b.pts - a.pts).map((x) => `<tr><td><span class="tip" tabindex="0" data-tip="${esc(t(RULE_HOW[x.rule] || ''))}">${esc(t(RULE_LABEL[x.rule]))}</span></td><td class="mono">${x.each} × ${x.n}</td><td class="mono">${x.pts.toLocaleString(langTag())}</td></tr>`).join('')}${gapRow(sid)}</table></details></div>`;
 }
 
 function renderDrawer() {
@@ -1329,6 +1342,15 @@ function setTheme(th) {
 }
 
 /* ---------------- boot ---------------- */
+// While the world loads, the stats box says what's happening, with ". . ." dots.
+function showLoading() {
+  const steps = [t('Waking up the globe'), DEMO ? t('Fetching schlepers and samples') : t('Fetching schlepers'), t('Unpacking trunks'), t('Plotting schleps')];
+  let i = 0; state.loading = true;
+  const el = $('#stats'), show = () => { el.innerHTML = `<span class="loading-line">${esc(steps[Math.min(i, steps.length - 1)])}<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`; };
+  el.setAttribute('aria-busy', 'true'); show();
+  const timer = setInterval(() => { i++; if (i < steps.length) show(); }, 1300);
+  return () => { clearInterval(timer); state.loading = false; el.removeAttribute('aria-busy'); };
+}
 async function boot() {
   try { logo = mountLogo($('#logo-mark')); } catch (e) { /* the mark is decoration */ }
   // Light ("paper") or dark ("night"): saved choice first, then the system setting.
@@ -1345,6 +1367,7 @@ async function boot() {
   });
   index(); renderTop();
   if (!LOCAL) { try { const tok = sessionStorage.getItem('schlep.t'); if (tok) setToken(tok); } catch (e) { /* ignore */ } }
+  const stopLoading = showLoading();
   try { await call('world'); }
   catch (e) {
     let ok = false;
@@ -1352,6 +1375,7 @@ async function boot() {
     // Backend unreachable: default to the built-in demo world instead of an empty globe.
     if (!ok) { fallbackToDemo(); await call('world'); toast(t('Couldn’t reach Schleping.Net, so you’re seeing the demo world.')); }
   }
+  stopLoading();
   state.signedIn = !!world.signedIn;
   adoptProfileLang();
   render();
