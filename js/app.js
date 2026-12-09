@@ -366,7 +366,8 @@ function renderTop() {
   else if (state.signedIn) a.push(`<button class="primary" data-act="edit-profile">${esc(t('Set your home base'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else a.push(`<button class="primary" data-act="sign-in">${esc(LOCAL ? t('Try it as a schleper') : t('Sign in'))}</button>`);
   const toLight = state.theme === 'night', themeLabel = toLight ? t('Switch to light mode') : t('Switch to dark mode');
-  a.push(`<button class="icon-btn" data-act="theme" title="${esc(themeLabel)}" aria-label="${esc(themeLabel)}">${toLight ? ICONS.sun : ICONS.moon}</button>`);
+  // The light/dark switch sits above the zoom controls, bottom right.
+  $('#theme-slot').innerHTML = `<button class="icon-btn" data-act="theme" title="${esc(themeLabel)}" aria-label="${esc(themeLabel)}">${toLight ? ICONS.sun : ICONS.moon}</button>`;
   if (cfg().translation) a.push(langButton());
   $('#actions').innerHTML = a.join('');
   $('#q').placeholder = t('Find a schleper, brand, bag, tag or city');
