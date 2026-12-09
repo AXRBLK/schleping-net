@@ -129,9 +129,9 @@ const nearKm = (a, b) => d3.geoDistance([+a.lng, +a.lat], [+b.lng, +b.lat]) * 63
 // Line icons (inherit the text colour), used instead of emoji so they match every scheme.
 const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
-  shop: ICO('<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'),
-  repair: ICO('<path d="M14.5 5.5a3.5 3.5 0 0 0 4.3 4.3l-9.2 9.2a2 2 0 0 1-2.8-2.8l9.2-9.2"/><path d="M14.5 5.5 17 3l4 4-2.5 2.5"/>'),
-  storage: ICO('<rect x="5" y="10" width="14" height="10" rx="1.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v2.5"/>'),
+  shop: ICO('<path d="M4.5 8.5h15l-1.2 11.1a1.6 1.6 0 0 1-1.6 1.4H7.3a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 11V7.2a3.5 3.5 0 0 1 7 0V11"/>'),
+  repair: ICO('<rect x="4" y="3.5" width="10" height="2.5" rx="1"/><rect x="4" y="18" width="10" height="2.5" rx="1"/><path d="M6 6v12M12 6v12M6 10l6-2M6 14l6-2M6 17.5l6-2"/><ellipse cx="19" cy="5.2" rx=".9" ry="1.6"/><path d="M19 7.6V19l-.6 1.8"/><path d="M12 8c2.6-.4 4.4-1.6 5.6-3"/>'),
+  storage: ICO('<rect x="4" y="7.5" width="16" height="12" rx="2"/><path d="M9.5 7.5V5.2a.7.7 0 0 1 .7-.7h3.6a.7.7 0 0 1 .7.7v2.3"/><path d="M8 7.5v12M16 7.5v12"/><path d="M7 21v-1.5M17 21v-1.5"/>'),
   restaurant: ICO('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v5a2 2 0 0 0 2 2M9 3v5a2 2 0 0 1-2 2"/><path d="M17 21V3c-2 1.5-3 4-3 7h3"/>'),
   cafe: ICO('<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5c0 1 1 1.5 1 2.5M12 3.5c0 1 1 1.5 1 2.5"/>'),
   fun: ICO('<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'),
@@ -467,8 +467,9 @@ function renderFeed() {
 }
 const OP_HELP = () => `<p class="op-help" hidden>${esc(t('Outposts are places schlepers save so others can find them: bag and gear shops, repair shops that fix zips, wheels and straps, and luggage storage. Vote the good ones up. Saving one earns {n} points.', { n: P().outpost_added }))}</p>`;
 const opQ = () => `<button type="button" class="qmark" data-act="op-help" aria-expanded="false" title="${esc(t('What’s an outpost?'))}">?</button>`;
+const outpostsOf = (sid) => (world.outposts || []).filter((o) => o.schleper_id === sid);
 const outpostRow = (o) => { const p = S.get(o.schleper_id) || {}, k = KIND[o.kind] || KIND.shop;
-  return `<div class="row click outpost-row ${state.hotOutpost === o.id ? 'hot' : ''}" data-act="fly-outpost" data-id="${esc(o.id)}" data-outpost="${esc(o.id)}">${voteHtml('outpost', o.id)}<div class="body"><span class="kind-tag">${k.icon} ${esc(t(k.label))}</span><button class="ghost title outpost-name" data-act="fly-outpost" data-id="${esc(o.id)}">${esc(o.name)}</button><div class="mono">${o.cc ? flagImg(o.cc) + ' ' : ''}${esc(city(o.city || ''))}${p.handle ? ' · @' + esc(p.handle) : ''}</div>${o.note ? `<div class="dim">${tx('outpost', o.id, 'note', o.note, o.schleper_id)}</div>` : ''}${world.me && o.schleper_id === world.me ? `<button class="small" data-act="delete-outpost" data-id="${esc(o.id)}">${esc(t('Delete'))}</button>` : ''}</div></div>`; };
+  return `<div class="row click outpost-row ${state.hotOutpost === o.id ? 'hot' : ''}" data-act="fly-outpost" data-id="${esc(o.id)}" data-outpost="${esc(o.id)}">${voteHtml('outpost', o.id)}<div class="body"><span class="kind-tag">${k.icon} ${esc(t(k.label))}</span><button class="ghost title outpost-name" data-act="fly-outpost" data-id="${esc(o.id)}">${esc(o.name)}</button><div class="mono">${o.cc ? flagImg(o.cc) + ' ' : ''}${esc(city(o.city || ''))}</div>${p.handle ? `<div class="saved-by mono">${esc(t('Saved by'))} <button class="ghost link" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)}</button>${o.created_at ? ' · ' + esc(fmtDay(String(o.created_at).slice(0, 10))) : ''}</div>` : ''}${o.note ? `<div class="dim">${tx('outpost', o.id, 'note', o.note, o.schleper_id)}</div>` : ''}${world.me && o.schleper_id === world.me ? `<button class="small" data-act="delete-outpost" data-id="${esc(o.id)}">${esc(t('Delete'))}</button>` : ''}</div></div>`; };
 // The Schlepers and Outposts tabs follow the map; re-draw them only when what's in view changes.
 function viewSig() {
   if (state.tab !== 'people' && state.tab !== 'outposts') return '';
@@ -537,7 +538,7 @@ function renderDrawer() {
   if (!s) { el.hidden = true; el.innerHTML = ''; return; }
   const mine = world.me === s.id, bags = bagsOf(s.id), schleps = schlepsOf(s.id), total = schleps.reduce((n, x) => n + km(x), 0);
   let h = `<div class="profile-head"><button class="ghost close" data-act="close-drawer" aria-label="${esc(t('Close profile'))}">✕</button>${avatar(s)}<h2>${esc(s.display_name)}${s.sample ? ` <span class="chip sample">${esc(t('Sample'))}</span>` : ''}</h2><div class="mono">@${esc(s.handle)} · ${esc(t('home base'))} ${esc(s.home_city)}</div>${s.sample ? '' : levelBadge(s.id)}${s.bio ? `<p>${tx('schleper', s.id, 'bio', s.bio, s.id)}</p>` : ''}
-    <div class="statline"><div><b>${bags.length}</b><span class="mono">${esc(t('bags'))}</span></div><div><b>${schleps.length}</b><span class="mono">${esc(t('schleps'))}</span></div><div><b>${fmtKm(total)}</b><span class="mono">km</span></div><div><b>${followers(s.id)}</b><span class="mono">${esc(t('followers'))}</span></div></div>
+    <div class="statline"><div><b>${bags.length}</b><span class="mono">${esc(t('bags'))}</span></div><div><b>${schleps.length}</b><span class="mono">${esc(t('schleps'))}</span></div><div><b>${fmtKm(total)}</b><span class="mono">km</span></div><div><b>${outpostsOf(s.id).length}</b><span class="mono">${esc(t('outposts'))}</span></div><div><b>${followers(s.id)}</b><span class="mono">${esc(t('followers'))}</span></div></div>
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">${followBtn(s)}${mine ? `<button class="small" data-act="edit-profile">${esc(t('Edit profile'))}</button>` : ''}<button class="small" data-act="fly-home" data-id="${esc(s.id)}">${esc(t('Zoom to home'))}</button></div></div>`;
 
   h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
@@ -583,6 +584,8 @@ function renderDrawer() {
         ${mine ? `<button class="small" data-act="delete-repair" data-id="${esc(r.id)}">${esc(t('Delete'))}</button>` : ''}</div>`;
     }).join('')}</div>`;
   }
+  const outs = outpostsOf(s.id).sort((a, b) => score('outpost', b.id) - score('outpost', a.id));
+  if (outs.length || mine) h += `<div class="section op-section"><h3><span>${esc(t('Outposts saved'))} ${opQ()}</span>${mine ? `<button class="small" data-act="add-outpost">+ ${esc(t('Outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts yet. Save a bag shop, repair place or luggage storage you rate.'))}</div>`}</div>`;
   const kin = kindred(s.id);
   if (kin.length) h += `<div class="section"><h3><span>${esc(t('Kindred schlepers'))} <button type="button" class="qmark" data-act="kin-help" aria-expanded="false" aria-controls="kin-help" title="${esc(t('Why these schlepers?'))}">?</button></span></h3>
     <p class="kin-help" id="kin-help" hidden>${esc(t('Schlepers whose trunks look like this one. Carrying the exact same bag model counts most, then the same brand or a shared style tag. The tags under each name show what you have in common; tap one to see everyone who shares it.'))}</p>${kin.map(({ s: o, why }) => `<div class="row" style="padding:8px 0">${avatar(o)}<div class="body"><button class="ghost" style="padding:0;font-weight:500" data-act="open-schleper" data-id="${esc(o.id)}">${esc(o.display_name)}</button><div class="mono">@${esc(o.handle)} · ${esc(city(o.home_city))}</div><div class="chips" style="margin-top:4px">${why.slice(0, 4).map((w) => chip(w.t, w.v, w.label)).join('')}</div></div>${followBtn(o)}</div>`).join('')}</div>`;

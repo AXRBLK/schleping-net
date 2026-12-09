@@ -478,3 +478,8 @@ html.translating #actions .lang-btn img { animation: langpulse 1s ease-in-out in
 /* bottom right: light/dark switch stacked above the zoom controls */
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 #theme-slot .icon-btn { width: 34px; height: 34px; background: var(--panel); }
+.saved-by { font-size: 10px; color: var(--dim); letter-spacing: .05em; margin-top: 2px; }
+.saved-by .link { padding: 0; border: 0; font: inherit; color: var(--neon); text-transform: none; letter-spacing: 0; }
+.saved-by .link:hover { text-decoration: underline; }
+.statline { flex-wrap: wrap; }
+.row .outpost-name { padding: 0 !important; margin: 2px 0; }
