@@ -442,7 +442,7 @@ const closeLangMenu = () => { if (!$('#lang-pop').hidden) { $('#lang-pop').hidde
 
 function renderStats() {
   const total = world.schleps.reduce((n, s) => n + km(s), 0);
-  if (!state.loading) $('#stats').innerHTML = `<b>${world.schlepers.length}</b> ${esc(t('schlepers'))} · <b>${world.bags.length}</b> ${esc(t('bags'))} · <b>${world.schleps.length}</b> ${esc(t('schleps'))} · <b>${fmtKm(total)}</b> ${esc(t('km schlepped'))}`;
+  $('#stats').innerHTML = `<b>${world.schlepers.length}</b> ${esc(t('schlepers'))} · <b>${world.bags.length}</b> ${esc(t('bags'))} · <b>${world.schleps.length}</b> ${esc(t('schleps'))} · <b>${fmtKm(total)}</b> ${esc(t('km schlepped'))}`;
   $('#legend').innerHTML = `<span><i class="sch"></i>${esc(t('Schlepers'))}</span><span><i class="rt"></i>${esc(t('Schleps'))}</span><span><i class="pin"></i>${esc(t('Pins'))}</span><span><i class="op"></i>${esc(t('Outposts'))}</span>`;
   $('#view-label').textContent = state.flat ? t('FLAT · GOOGLE MAPS') : t('GLOBE');
 }
@@ -1565,10 +1565,10 @@ function setTheme(th) {
 function showLoading() {
   const steps = [t('Waking up the globe'), DEMO ? t('Fetching schlepers and samples') : t('Fetching schlepers'), t('Unpacking trunks'), t('Plotting schleps')];
   let i = 0; state.loading = true;
-  const el = $('#stats'), show = () => { el.innerHTML = `<span class="loading-line">${esc(steps[Math.min(i, steps.length - 1)])}<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`; };
+  const el = $('#boot-status'), show = () => { el.innerHTML = `<span class="loading-line">${esc(steps[Math.min(i, steps.length - 1)])}<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`; };
   el.setAttribute('aria-busy', 'true'); show();
   const timer = setInterval(() => { i++; if (i < steps.length) show(); }, 1300);
-  return () => { clearInterval(timer); state.loading = false; el.removeAttribute('aria-busy'); };
+  return () => { clearInterval(timer); state.loading = false; el.removeAttribute('aria-busy'); el.innerHTML = ''; };
 }
 async function boot() {
   try { logo = mountLogo($('#logo-mark')); } catch (e) { /* the mark is decoration */ }

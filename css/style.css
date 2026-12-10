@@ -543,3 +543,8 @@ html.matrix-open #feed, html.matrix-open #drawer { visibility: hidden; }
 .tinted { display: contents; }
 /* bag outlines take the bag's colour (the wrapper sets it) */
 .tinted svg, .bag .pic .tinted svg, .thumb .tinted svg { color: inherit; }
+/* loading line sits under the logo, no box; the stats box waits until there's something to show */
+#boot-status { padding-left: 44px; margin-top: 6px; font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+#boot-status:empty { display: none; }
+#boot-status .loading-line { border: 0; padding: 0; background: none; }
+html.booting #stats, html.booting #legend { visibility: hidden; }
