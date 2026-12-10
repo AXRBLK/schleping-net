@@ -519,14 +519,14 @@ html.translating #actions .lang-btn img { animation: langpulse 1s ease-in-out in
 .mx-cat { position: absolute; transform: translateX(-50%); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); white-space: nowrap; pointer-events: none; transition: left .5s ease, top .5s ease; }
 .mx-cat span { color: var(--neon); margin-left: 4px; }
 /* a bag: just its picture, no border, drifting a little */
-.mb { position: absolute; padding: 0 !important; border: 0 !important; background: none !important; color: var(--tint); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: left .5s cubic-bezier(.2,.8,.2,1), top .5s cubic-bezier(.2,.8,.2,1), width .5s, height .5s, transform .2s; animation: mxfloat 7s ease-in-out infinite; }
+.mb { position: absolute; padding: 0 !important; border: 0 !important; background: none !important; color: var(--tint); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: left .5s cubic-bezier(.2,.8,.2,1), top .5s cubic-bezier(.2,.8,.2,1), width .5s, height .5s, transform .18s ease, opacity .3s ease; }
+.mb.new, .mb.gone { opacity: 0; transform: scale(.6); pointer-events: none; }
 .mb > img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); pointer-events: none; }
-.mb > svg { width: 78%; height: 78%; pointer-events: none; }
-.mb > svg * { stroke: currentColor !important; }
-.mb:hover, .mb:focus-visible, .mb.picked { z-index: 3; transform: scale(1.12); animation-play-state: paused; outline: none; }
+.mb svg { width: 78%; height: 78%; pointer-events: none; }
+.mb .tinted { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
+.mb:hover, .mb:focus-visible, .mb.picked { z-index: 3; transform: scale(1.5); outline: none; }
 .mb-name { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font: 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); white-space: nowrap; background: var(--panel); padding: 2px 6px; opacity: 0; transition: opacity .15s; pointer-events: none; }
 .mb:hover .mb-name, .mb:focus-visible .mb-name, .mb.picked .mb-name { opacity: 1; }
-@keyframes mxfloat { 0%, 100% { translate: 0 0; } 33% { translate: 2px -5px; } 66% { translate: -3px 3px; } }
 .mx-card { position: absolute; z-index: 5; width: 280px; padding: 14px; background: var(--panel); border: 1px solid var(--neon); backdrop-filter: blur(10px); display: flex; flex-direction: column; gap: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
 .mx-card .title { font-size: 16px; }
 .mx-colors { display: flex; gap: 4px; }
@@ -536,6 +536,10 @@ html.translating #actions .lang-btn img { animation: langpulse 1s ease-in-out in
 .mx-open .ico { width: 13px; height: 13px; }
 html.matrix-open #feed, html.matrix-open #drawer { visibility: hidden; }
 @media (max-width: 900px) { #matrix { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; } .mx-filters { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line); } .mx-size > span { display: none; } }
-@media (prefers-reduced-motion: reduce) { .mb { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mb { transition: opacity .2s; } }
 .mb.edge-l .mb-name { left: 0; transform: none; }
 .mb.edge-r .mb-name { left: auto; right: 0; transform: none; }
+.bagspecs { display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 4px 0 2px; }
+.tinted { display: contents; }
+/* bag outlines take the bag's colour (the wrapper sets it) */
+.tinted svg, .bag .pic .tinted svg, .thumb .tinted svg { color: inherit; }

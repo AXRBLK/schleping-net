@@ -7,6 +7,8 @@ import { photoGps } from './exif.js';
 import { startPixelSave } from './saveanim.js';
 import { startScanLoop } from './scanloop.js';
 import { mountLogo } from './logo.js';
+import { guessDetails } from './data/catalog.js';
+import { sampleColor } from './data/seed.js';
 import { searchCities, CITIES, airportCode } from './data/cities.js';
 import { slug } from './data/catalog.js';
 import { CATEGORIES } from './data/catalog.js';
@@ -25,7 +27,18 @@ let globe, mapApi = null, logo = null;
 /* ---------------- lookups ---------------- */
 const by = (arr) => { const m = new Map(); arr.forEach((x) => m.set(x.id, x)); return m; };
 let S, M, B, G, SAMPLE = new Set(); // schlepers, models, brands, bags by id; ids of sample items
-function index() { S = by(world.schlepers); M = by(world.models); B = by(world.brands); G = by(world.bags); SAMPLE = new Set([...world.schlepers, ...world.bags, ...world.schleps].filter((x) => x.sample).map((x) => x.id)); }
+function index() {
+  S = by(world.schlepers); M = by(world.models); B = by(world.brands); G = by(world.bags); SAMPLE = new Set([...world.schlepers, ...world.bags, ...world.schleps].filter((x) => x.sample).map((x) => x.id));
+  // Sample bags always get a colour, material and size, even from an older backend that doesn't send them.
+  for (const b of world.bags) {
+    if (!b.sample) continue;
+    const m = M.get(b.model_id); if (!m) continue;
+    const g = guessDetails(m.name, m.category, m.style_tags);
+    if (!m.material) m.material = g.material; if (!m.capacity_l) m.capacity_l = g.capacity_l;
+    if (!b.color) b.color = sampleColor(String(b.id).replace(/^demo_/, ''));
+    if (!b.material) b.material = m.material; if (!b.capacity_l) b.capacity_l = m.capacity_l;
+  }
+}
 const cfg = () => world.config || DEFAULT_CONFIG;
 const me = () => (world.me ? S.get(world.me) : null);
 const bagsOf = (sid) => world.bags.filter((b) => b.schleper_id === sid);
@@ -241,7 +254,7 @@ function bagPic(bag, withCredit = false) {
   if (u) return `<img src="${esc(u)}" data-cat="${esc(m.category || '')}" onerror="__schlepImgFail(this)" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">`;
   const cu = safeImg(m.image_url);
   if (cu) return `<img class="catalog" src="${esc(cu)}" data-thumb="${esc(safeImg(m.image_thumb))}" data-cat="${esc(m.category || '')}" onerror="__schlepImgFail(this)" alt="${esc(bagName(bag))}" loading="lazy" referrerpolicy="no-referrer">${withCredit && m.image_credit ? `<a class="credit" href="${esc(/^https?:\/\//.test(m.image_page || '') ? m.image_page : '#')}" target="_blank" rel="noopener noreferrer">${esc(t('photo: {source}', { source: m.image_credit }))}</a>` : ''}`;
-  return glyphSvg(m.category || '');
+  return `<span class="tinted" style="color:${tintOf(bag.color)}">${glyphSvg(m.category || '')}</span>`; // no photo: the outline, in the bag's colour
 }
 const avatar = (s) => { const u = safeImg(s.avatar_url); return `<div class="avatar">${u ? `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer">` : esc((s.handle || '?')[0].toUpperCase())}</div>`; };
 function voteHtml(type, id) {
@@ -559,6 +572,7 @@ function renderDrawer() {
   h += bags.length ? `<div class="trunk">${bags.map((b, bi) => {
     const m = M.get(b.model_id), twins = world.bags.filter((x) => x.model_id === b.model_id && x.schleper_id !== s.id).length;
     return `<div class="bag" data-bag="${esc(b.id)}">${bi < 6 ? `<span class="ring-dot" style="--rc:var(--ring-${bi + 1})" title="${esc(t('This bag’s ring around the home base'))}"></span>` : ''}<div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${mine && isPrivate(b) ? `<span class="lock" title="${esc(t('Private'))}">${LOCK}</span> ` : ''}${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
+      ${bagSpecs(b)}
       <div class="mono bagstats">${(() => { const st = bagStats(b); return `${fmtKm(st.km)} km · ${st.pts} ${esc(t('pts'))}${st.repairs ? ' · ' + esc(plural(st.repairs, '{n} repair', '{n} repairs')) : ''}`; })()}</div>
       ${placesOf(b).length ? `<div class="places">${placesOf(b).map((p) => `<span class="pchip" title="${esc(p.label)}">${placeChip(p)}</span>`).join('')}</div>` : ''}
       ${b.notes ? `<div class="dim">${tx('bag', b.id, 'notes', b.notes, s.id)}</div>` : ''}
@@ -651,6 +665,7 @@ function renderMatrix() {
   const sizeBtn = (k, l) => `<button class="${mx.size === k ? 'on' : ''}" data-mx="size" data-k="${k}" aria-pressed="${mx.size === k}">${esc(l)}</button>`;
   const fchip = (set, k, label, extra = '') => `<button class="chip ${mx[set].has(k) ? 'active' : ''}" data-mx="${set}" data-k="${esc(k)}" aria-pressed="${mx[set].has(k)}">${extra}${esc(label)}</button>`;
   const active = mx.tags.size + mx.mats.size + mx.colors.size + mx.caps.size;
+  const space = $('#mx-space');
   el.innerHTML = `<div class="mx-top"><div><div class="mono dim">${esc(t('Bag matrix'))}</div><h2>${esc(t('Every bag, floating by category'))}</h2></div>
       <div class="seg mx-size" role="group" aria-label="${esc(t('Bubble size'))}"><span class="mono dim">${esc(t('Size'))}</span>${sizeBtn('count', t('Carried by'))}${sizeBtn('km', t('Km'))}${sizeBtn('score', t('Score'))}</div>
       <button class="ghost mx-close" data-mx="close" aria-label="${esc(t('Close'))}">✕</button></div>
@@ -662,12 +677,13 @@ function renderMatrix() {
       ${active ? `<button class="small" data-mx="clear">${esc(t('Clear filters'))} (${active})</button>` : ''}
     </div>
     <div class="mx-space" id="mx-space"></div>`;
+  if (space) el.replaceChild(space, $('#mx-space', el)); // keep the bags' elements so they glide instead of redrawing
   layoutMatrix(all.filter(passes));
 }
 function layoutMatrix(list) {
   const space = $('#mx-space'); if (!space) return;
   const W = space.clientWidth, H = space.clientHeight;
-  if (!list.length) { space.innerHTML = `<div class="empty mx-empty">${esc(t('No bags match these filters.'))}</div>`; return; }
+  if (!list.length) { space.querySelectorAll('.mb, .mx-cat, .mx-card').forEach((e) => e.remove()); if (!space.querySelector('.mx-empty')) space.insertAdjacentHTML('beforeend', `<div class="empty mx-empty">${esc(t('No bags match these filters.'))}</div>`); mx.nodes = []; return; }
   const val = (x) => (mx.size === 'km' ? x.km : mx.size === 'score' ? x.score : x.carriers);
   const max = Math.max(1, ...list.map(val)), area = W * H;
   const rMax = Math.min(70, Math.sqrt(area / list.length) * 0.42), rMin = Math.max(14, rMax * 0.32);
@@ -685,12 +701,36 @@ function layoutMatrix(list) {
     }
     for (const n of nodes) { n.x = Math.max(n.r, Math.min(W - n.r, n.x)); n.y = Math.max(n.r + 26, Math.min(H - n.r - 14, n.y)); }
   }
-  const labels = cats.map((c) => { const ns = nodes.filter((n) => (n.d.m.category || 'other') === c), top = Math.min(...ns.map((n) => n.y - n.r)), cx = sum(ns, (n) => n.x) / ns.length;
-    return `<div class="mx-cat mono" style="left:${cx}px;top:${Math.max(4, top - 22)}px">${esc(catName(c))} <span>${ns.length}</span></div>`; }).join('');
-  space.innerHTML = labels + nodes.map((n, i) => { const x = n.d, b = x.bags.find((q) => safeImg(q.image_url)) || x.bags[0];
-    const edge = n.x < 110 ? ' edge-l' : n.x > W - 110 ? ' edge-r' : '';
-    return `<button class="mb${edge} ${mx.pick === x.m.id ? 'picked' : ''}" data-mx="pick" data-k="${esc(x.m.id)}" style="left:${n.x - n.r}px;top:${n.y - n.r}px;width:${n.r * 2}px;height:${n.r * 2}px;--tint:${tintOf(x.color)};animation-delay:${-(i * 0.73) % 7}s" aria-label="${esc(bagName(b))}: ${esc(plural(x.carriers, '{n} schleper', '{n} schlepers'))}">${bagPic(b)}<span class="mb-name">${esc(bagName(b))}</span></button>`; }).join('')
-    + (mx.pick ? matrixCard(list.find((x) => x.m.id === mx.pick), nodes.find((n) => n.d.m.id === mx.pick), W, H) : '');
+  // Update in place: bags already on screen glide to their new spot, new ones fade in, and ones
+  // filtered out fade away. Nothing is rebuilt, so picking a bag never makes the map jump.
+  space.querySelector('.mx-empty')?.remove();
+  const keep = new Set(nodes.map((n) => n.d.m.id));
+  space.querySelectorAll('.mb').forEach((el) => { if (!keep.has(el.dataset.k)) { el.classList.add('gone'); setTimeout(() => el.remove(), 300); } });
+  space.querySelectorAll('.mx-cat').forEach((el) => el.remove());
+  nodes.forEach((n) => {
+    const x = n.d, bg = x.bags.find((q) => safeImg(q.image_url)) || x.bags[0];
+    let el = space.querySelector(`.mb[data-k="${CSS.escape(x.m.id)}"]:not(.gone)`);
+    if (!el) {
+      el = document.createElement('button'); el.className = 'mb new'; el.dataset.mx = 'pick'; el.dataset.k = x.m.id;
+      el.innerHTML = `${bagPic(bg)}<span class="mb-name">${esc(bagName(bg))}</span>`;
+      space.appendChild(el); requestAnimationFrame(() => el.classList.remove('new'));
+    }
+    el.setAttribute('aria-label', `${bagName(bg)}: ${plural(x.carriers, '{n} schleper', '{n} schlepers')}`);
+    el.classList.toggle('edge-l', n.x < 110); el.classList.toggle('edge-r', n.x > W - 110);
+    el.style.cssText = `left:${n.x - n.r}px;top:${n.y - n.r}px;width:${n.r * 2}px;height:${n.r * 2}px;--tint:${tintOf(x.color)}`;
+  });
+  space.insertAdjacentHTML('beforeend', cats.map((c) => { const ns = nodes.filter((n) => (n.d.m.category || 'other') === c), top = Math.min(...ns.map((n) => n.y - n.r)), cx = sum(ns, (n) => n.x) / ns.length;
+    return `<div class="mx-cat mono" style="left:${cx}px;top:${Math.max(4, top - 22)}px">${esc(catName(c))} <span>${ns.length}</span></div>`; }).join(''));
+  mx.nodes = nodes; mx.W = W; mx.H = H;
+  showPick();
+}
+// Picking only toggles a class and swaps the card; the bags stay exactly where they are.
+function showPick() {
+  const space = $('#mx-space'); if (!space) return;
+  space.querySelector('.mx-card')?.remove();
+  space.querySelectorAll('.mb').forEach((el) => el.classList.toggle('picked', el.dataset.k === mx.pick));
+  const n = mx.pick && (mx.nodes || []).find((q) => q.d.m.id === mx.pick);
+  if (n) space.insertAdjacentHTML('beforeend', matrixCard(n.d, n, mx.W, mx.H));
 }
 function matrixCard(x, n, W, H) {
   if (!x || !n) return '';
@@ -708,14 +748,14 @@ function matrixCard(x, n, W, H) {
 document.addEventListener('click', (e) => {
   if (!mx.open) return;
   const b = e.target.closest('[data-mx]');
-  if (!b) { if (mx.pick && e.target.closest('#mx-space') && !e.target.closest('.mx-card')) { mx.pick = null; renderMatrix(); } return; }
+  if (!b) { if (mx.pick && e.target.closest('#mx-space') && !e.target.closest('.mx-card')) { mx.pick = null; showPick(); } return; }
   const k = b.dataset.k;
   switch (b.dataset.mx) {
     case 'close': closeMatrix(); break;
     case 'size': mx.size = k; renderMatrix(); break;
     case 'tags': case 'mats': case 'colors': case 'caps': { const set = mx[b.dataset.mx]; set.has(k) ? set.delete(k) : set.add(k); mx.pick = null; renderMatrix(); break; }
     case 'clear': ['tags', 'mats', 'colors', 'caps'].forEach((q) => mx[q].clear()); renderMatrix(); break;
-    case 'pick': mx.pick = mx.pick === k ? null : k; renderMatrix(); break;
+    case 'pick': mx.pick = mx.pick === k ? null : k; showPick(); break;
     case 'person': closeMatrix(); select(k); break;
     case 'globe': { closeMatrix(); const fake = document.createElement('button'); fake.dataset.act = 'filter'; fake.dataset.t = 'model'; fake.dataset.v = k; document.body.appendChild(fake); fake.click(); fake.remove(); break; }
   }
@@ -1036,6 +1076,12 @@ function detailsField(host, init = {}) {
     get values() { return { ...v }; },
     prefill(model) { if (!model) return; if (!touched.material && model.material) v.material = model.material; if (!touched.capacity_l && model.capacity_l) v.capacity_l = +model.capacity_l; paint(); },
   };
+}
+// One line of bag details for cards: colour dot, material, litres.
+function bagSpecs(b) {
+  const m = M.get(b.model_id) || {}, mat = b.material || m.material, cap = b.capacity_l || m.capacity_l;
+  if (!b.color && !mat && !cap) return '';
+  return `<div class="mono bagspecs">${b.color ? `<i class="sw sm" style="--sw:${COLOR_HEX[b.color]}" title="${esc(t(b.color))}"></i>` : ''}${[b.color ? esc(t(b.color)) : '', mat ? esc(t(matName(mat))) : '', cap ? cap + 'L' : ''].filter(Boolean).join(' · ')}</div>`;
 }
 function openBagForm() {
   if (!needMe()) return;

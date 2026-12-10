@@ -107,7 +107,7 @@ const OUTPOSTS = [
 
 // Sample bag colours: mostly black, like real trunks, with some colour mixed in.
 const SAMPLE_COLORS = ['black', 'black', 'black', 'black', 'grey', 'navy', 'olive', 'tan', 'blue', 'green', 'red', 'orange', 'brown', 'white', 'pink', 'yellow', 'purple', 'multi'];
-const sampleColor = (id) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SAMPLE_COLORS[h % SAMPLE_COLORS.length]; };
+export const sampleColor = (id) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SAMPLE_COLORS[h % SAMPLE_COLORS.length]; };
 export function demoWorld() {
   const { brands, models } = catalogRows();
   const t = { schlepers: [], brands, models, bags: [], schleps: [], moments: [], votes: [], follows: [], outposts: [] };

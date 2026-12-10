@@ -54,7 +54,7 @@ export const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[Ì
 // Starting material and capacity for catalog models: litres from the name ("Farpoint 40", "35L"),
 // otherwise a typical size for the category; material from the style tags. Schlepers can correct both.
 const TYPICAL_L = { daypack: 20, backpack: 28, 'travel pack': 40, duffel: 60, roller: 39, tote: 25, messenger: 18, sling: 6, briefcase: 15 };
-function guessDetails(name, category, tags = '') {
+export function guessDetails(name, category, tags = '') {
   const m = String(name).match(/(\d{1,3})\s?L\b/i) || String(name).match(/\b(\d{2,3})\b/);
   const n = m ? +m[1] : 0, cap = n >= 4 && n <= 120 ? n : TYPICAL_L[category] || '';
   const t = String(tags).toLowerCase(), has = (k) => t.includes(k) || String(name).toLowerCase().includes(k);
