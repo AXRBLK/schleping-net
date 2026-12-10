@@ -173,6 +173,12 @@ function snapshot() {
 }
 
 export const OUTPOST_KINDS = ['shop', 'repair', 'storage'];
+export const BAG_COLORS = ['black', 'grey', 'white', 'navy', 'blue', 'green', 'olive', 'tan', 'brown', 'red', 'orange', 'yellow', 'pink', 'purple', 'multi'];
+export const MATERIALS = ['nylon', 'ballistic nylon', 'cordura', 'x-pac', 'dyneema', 'polyester', 'canvas', 'waxed canvas', 'leather', 'polycarbonate', 'aluminum', 'other'];
+function bagDetails(p) {
+  const cap = Math.round(Number(p.capacity_l));
+  return { color: BAG_COLORS.includes(p.color) ? p.color : '', material: MATERIALS.includes(p.material) ? p.material : '', capacity_l: cap >= 1 && cap <= 200 ? cap : '' };
+}
 export const PIN_CATEGORIES = ['restaurant', 'cafe', 'fun', 'store'];
 function demoOutpost(p) {
   const name = str(p.name, 80);
@@ -216,9 +222,14 @@ function demoCall(action, p) {
       let brand = db.brands.find((b) => b.name.toLowerCase() === bn.toLowerCase());
       if (!brand) { brand = { id: uid('br'), name: bn, created_by: demoMe, created_at: today() }; db.brands.push(brand); }
       let model = db.models.find((m) => m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase());
-      if (!model) { model = { id: uid('md'), brand_id: brand.id, name: mn, category: str(p.category, 30) || 'other', style_tags: cleanTags(p.style_tags), created_by: demoMe, created_at: today() }; db.models.push(model); }
-      else if (cleanTags(p.style_tags)) model.style_tags = cleanTags([model.style_tags, p.style_tags].join(','));
-      db.bags.push({ id: uid('bag'), schleper_id: demoMe, model_id: model.id, nickname: str(p.nickname, 40), notes: str(p.notes, 300), image_url: p.image_data || '', created_at: today(), places: cleanPlaces(p.places), private: p.private ? 'TRUE' : '' });
+      const dm = bagDetails(p);
+      if (!model) { model = { id: uid('md'), brand_id: brand.id, name: mn, category: str(p.category, 30) || 'other', style_tags: cleanTags(p.style_tags), created_by: demoMe, created_at: today(), material: dm.material, capacity_l: dm.capacity_l }; db.models.push(model); }
+      else {
+        if (cleanTags(p.style_tags)) model.style_tags = cleanTags([model.style_tags, p.style_tags].join(','));
+        if (!model.material && dm.material) model.material = dm.material;
+        if (!model.capacity_l && dm.capacity_l) model.capacity_l = dm.capacity_l;
+      }
+      db.bags.push({ id: uid('bag'), schleper_id: demoMe, model_id: model.id, nickname: str(p.nickname, 40), notes: str(p.notes, 300), image_url: p.image_data || '', created_at: today(), places: cleanPlaces(p.places), private: p.private ? 'TRUE' : '', ...dm });
       break;
     }
     case 'updateBag': {
@@ -226,6 +237,7 @@ function demoCall(action, p) {
       if (!bag) return fail('You can only edit bags in your own trunk');
       bag.nickname = str(p.nickname, 40); bag.places = cleanPlaces(p.places);
       if ('private' in p) bag.private = p.private ? 'TRUE' : '';
+      if ('color' in p || 'material' in p || 'capacity_l' in p) Object.assign(bag, bagDetails(p));
       break;
     }
     case 'deleteBag': db.bags = db.bags.filter((b) => !(b.id === p.id && b.schleper_id === demoMe)); db.repairs = (db.repairs || []).filter((r) => r.bag_id !== p.id); break;

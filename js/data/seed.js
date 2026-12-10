@@ -105,6 +105,9 @@ const OUTPOSTS = [
   ['Södermalm Sömnad', 'repair', 'Stockholm', -0.01, 0.01, 'harbour_hana', 'Fixed a torn duffel base in an afternoon.'],
 ];
 
+// Sample bag colours: mostly black, like real trunks, with some colour mixed in.
+const SAMPLE_COLORS = ['black', 'black', 'black', 'black', 'grey', 'navy', 'olive', 'tan', 'blue', 'green', 'red', 'orange', 'brown', 'white', 'pink', 'yellow', 'purple', 'multi'];
+const sampleColor = (id) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SAMPLE_COLORS[h % SAMPLE_COLORS.length]; };
 export function demoWorld() {
   const { brands, models } = catalogRows();
   const t = { schlepers: [], brands, models, bags: [], schleps: [], moments: [], votes: [], follows: [], outposts: [] };
@@ -116,7 +119,8 @@ export function demoWorld() {
     const bagIds = bags.map((bm, j) => {
       const [b, m] = bm.split('|'), id = `bag_${handle}_${j}`;
       const been = [c, ...schleps.map((x) => cityByName(x[1]))].filter((x, k, a) => x && a.indexOf(x) === k).slice(0, 4);
-      t.bags.push({ id, schleper_id: sid, model_id: 'md_' + slug(b) + '_' + slug(m), nickname: '', notes: '', image_url: '', created_at: '2026-01-10',
+      const md = models.find((x) => x.id === 'md_' + slug(b) + '_' + slug(m)) || {};
+      t.bags.push({ id, schleper_id: sid, model_id: 'md_' + slug(b) + '_' + slug(m), nickname: '', notes: '', image_url: '', created_at: '2026-01-10', color: sampleColor(id), material: md.material || '', capacity_l: md.capacity_l || '',
         places: JSON.stringify(been.map((x) => ({ label: x.label, cc: x.cc, lat: x.lat, lng: x.lng }))) });
       return id;
     });

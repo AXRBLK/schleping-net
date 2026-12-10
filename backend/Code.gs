@@ -16,8 +16,8 @@ const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const COLS = {
   Schlepers: ['id', 'google_sub', 'email', 'handle', 'display_name', 'avatar_url', 'bio', 'home_city', 'home_lat', 'home_lng', 'created_at', 'lang', 'home_cc', 'scheme'],
   Brands: ['id', 'name', 'created_by', 'created_at'],
-  Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at', 'image_url', 'image_thumb', 'image_page', 'image_credit'],
-  Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places', 'private'],
+  Models: ['id', 'brand_id', 'name', 'category', 'style_tags', 'created_by', 'created_at', 'image_url', 'image_thumb', 'image_page', 'image_credit', 'material', 'capacity_l'],
+  Bags: ['id', 'schleper_id', 'model_id', 'nickname', 'notes', 'image_url', 'image_file_id', 'created_at', 'places', 'private', 'color', 'material', 'capacity_l'],
   Schleps: ['id', 'schleper_id', 'title', 'origin_city', 'origin_lat', 'origin_lng', 'dest_city', 'dest_lat', 'dest_lng', 'start_date', 'end_date', 'bag_ids', 'notes', 'created_at', 'stops', 'private'],
   Moments: ['id', 'schlep_id', 'kind', 'title', 'note', 'date', 'place', 'lat', 'lng', 'image_url', 'image_file_id', 'created_at', 'proof', 'proof_cc', 'pin_cc', 'points', 'category'],
   Repairs: ['id', 'bag_id', 'schleper_id', 'date', 'title', 'story', 'method', 'parts', 'image_url', 'image_file_id', 'points', 'created_at'],
@@ -146,6 +146,14 @@ const DEFAULTS = { demo_mode: true, show_demo_switch: false, translation: true, 
   scheme: 'tron', tagline: '', announcement: '', cutout_model: 'isnet', cutout_bg_match: 22, cutout_edge: 40 };
 const SCHEMES = ['tron', 'flight', 'canopy'];
 const OUTPOST_KINDS = ['shop', 'repair', 'storage'];
+// Bag details for the matrix. Colour is the schleper's own bag; material and capacity prefill from
+// the model (the first schleper to enter them sets the model's defaults) and can be changed per bag.
+const BAG_COLORS = ['black', 'grey', 'white', 'navy', 'blue', 'green', 'olive', 'tan', 'brown', 'red', 'orange', 'yellow', 'pink', 'purple', 'multi'];
+const MATERIALS = ['nylon', 'ballistic nylon', 'cordura', 'x-pac', 'dyneema', 'polyester', 'canvas', 'waxed canvas', 'leather', 'polycarbonate', 'aluminum', 'other'];
+function bagDetails_(p) {
+  const cap = Math.round(Number(p.capacity_l));
+  return { color: BAG_COLORS.indexOf(p.color) >= 0 ? p.color : '', material: MATERIALS.indexOf(p.material) >= 0 ? p.material : '', capacity_l: cap >= 1 && cap <= 200 ? cap : '' };
+}
 const PIN_CATEGORIES = ['restaurant', 'cafe', 'fun', 'store'];
 function addOutpost_(me, p) {
   const name = str_(p.name, 80), kind = OUTPOST_KINDS.indexOf(p.kind) >= 0 ? p.kind : '';
@@ -224,9 +232,11 @@ function mergeDemo_(w) {
     let b = brandBy[r.brand.toLowerCase()];
     if (!b) { b = { id: 'demo_br_' + slug_(r.brand), name: r.brand, created_by: 'sample', created_at: '', sample: true }; brandBy[r.brand.toLowerCase()] = b; w.brands.push(b); }
     let m = modelBy[b.id + '|' + r.model.toLowerCase()];
-    if (!m) { m = { id: 'demo_md_' + slug_(r.brand + ' ' + r.model), brand_id: b.id, name: r.model, category: r.category || 'other', style_tags: tags_(r.style_tags), created_by: 'sample', created_at: '', sample: true }; modelBy[b.id + '|' + r.model.toLowerCase()] = m; w.models.push(m); }
+    const dm = bagDetails_(r);
+    if (!m) { m = { id: 'demo_md_' + slug_(r.brand + ' ' + r.model), brand_id: b.id, name: r.model, category: r.category || 'other', style_tags: tags_(r.style_tags), created_by: 'sample', created_at: '', sample: true, material: dm.material, capacity_l: dm.capacity_l }; modelBy[b.id + '|' + r.model.toLowerCase()] = m; w.models.push(m); }
     const places = String(r.places || '').split(';').map(function (x) { return x.trim(); }).filter(String).map(function (label) { return { label: label, cc: '' }; });
-    w.bags.push({ id: r.id, schleper_id: r.schleper_id, model_id: m.id, nickname: r.nickname || '', notes: '', image_url: '', created_at: '', places: JSON.stringify(places), sample: true });
+    w.bags.push({ id: r.id, schleper_id: r.schleper_id, model_id: m.id, nickname: r.nickname || '', notes: '', image_url: '', created_at: '', places: JSON.stringify(places), sample: true,
+      color: dm.color, material: dm.material || m.material || '', capacity_l: dm.capacity_l || m.capacity_l || '' });
   });
   d.schleps.forEach(function (r) {
     if (!r.id || !geo_(num(r.origin_lat), num(r.origin_lng)) || !geo_(num(r.dest_lat), num(r.dest_lng))) return;
@@ -296,14 +306,22 @@ function handle_(req) {
         if (!brand) { brand = { id: uid_('br'), name: bn, created_by: me.id, created_at: now_() }; append_('Brands', brand); }
         let model = rows_('Models').filter(function (m) { return m.brand_id === brand.id && m.name.toLowerCase() === mn.toLowerCase(); })[0];
         if (!model) {
-          model = { id: uid_('md'), brand_id: brand.id, name: mn, category: str_(p.category, 30) || 'other', style_tags: tags_(p.style_tags), created_by: me.id, created_at: now_() };
+          const dm = bagDetails_(p);
+          model = { id: uid_('md'), brand_id: brand.id, name: mn, category: str_(p.category, 30) || 'other', style_tags: tags_(p.style_tags), created_by: me.id, created_at: now_(), material: dm.material, capacity_l: dm.capacity_l };
           Object.assign(model, photoFields_(p.photo_pick, me.id, bn, mn) || {}); // a new model takes its photo before it's written
           append_('Models', model);
         }
-        else if (tags_(p.style_tags)) { const merged = tags_(model.style_tags + ',' + p.style_tags); if (merged !== model.style_tags) { model.style_tags = merged; update_('Models', model); } }
+        else {
+          let changed = false;
+          if (tags_(p.style_tags)) { const merged = tags_(model.style_tags + ',' + p.style_tags); if (merged !== model.style_tags) { model.style_tags = merged; changed = true; } }
+          const dm = bagDetails_(p); // the first schleper to say what a model is made of, or how big it is, sets its defaults
+          if (!model.material && dm.material) { model.material = dm.material; changed = true; }
+          if (!model.capacity_l && dm.capacity_l) { model.capacity_l = dm.capacity_l; changed = true; }
+          if (changed) update_('Models', model);
+        }
         if (p.photo_pick && model._row) setModelPhoto_(model, p.photo_pick, me.id, bn, mn);
         const id = uid_('bag'), img = saveImage_(p.image_data, id);
-        append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_(), places: places_(p.places), private: p.private ? 'TRUE' : '' });
+        append_('Bags', { id: id, schleper_id: me.id, model_id: model.id, nickname: str_(p.nickname, 40), notes: str_(p.notes, 300), image_url: img.url, image_file_id: img.id, created_at: now_(), places: places_(p.places), private: p.private ? 'TRUE' : '', color: bagDetails_(p).color, material: bagDetails_(p).material, capacity_l: bagDetails_(p).capacity_l });
         break;
       }
       case 'updateBag': {
@@ -311,6 +329,7 @@ function handle_(req) {
         if (!bag) return fail('You can only edit bags in your own trunk');
         bag.nickname = str_(p.nickname, 40); bag.places = places_(p.places);
         if ('private' in p) bag.private = p.private ? 'TRUE' : '';
+        if ('color' in p || 'material' in p || 'capacity_l' in p) { const dm = bagDetails_(p); bag.color = dm.color; bag.material = dm.material; bag.capacity_l = dm.capacity_l; }
         update_('Bags', bag);
         break;
       }

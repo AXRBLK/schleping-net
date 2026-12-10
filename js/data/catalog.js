@@ -51,11 +51,23 @@ export const CATEGORIES = ['backpack', 'travel pack', 'daypack', 'duffel', 'roll
 export const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Build brand + model rows with stable ids (same ids are seeded into the Google Sheet).
+// Starting material and capacity for catalog models: litres from the name ("Farpoint 40", "35L"),
+// otherwise a typical size for the category; material from the style tags. Schlepers can correct both.
+const TYPICAL_L = { daypack: 20, backpack: 28, 'travel pack': 40, duffel: 60, roller: 39, tote: 25, messenger: 18, sling: 6, briefcase: 15 };
+function guessDetails(name, category, tags = '') {
+  const m = String(name).match(/(\d{1,3})\s?L\b/i) || String(name).match(/\b(\d{2,3})\b/);
+  const n = m ? +m[1] : 0, cap = n >= 4 && n <= 120 ? n : TYPICAL_L[category] || '';
+  const t = String(tags).toLowerCase(), has = (k) => t.includes(k) || String(name).toLowerCase().includes(k);
+  const material = has('xpac') || has('x-pac') ? 'x-pac' : has('dyneema') ? 'dyneema' : has('polycarbonate') ? 'polycarbonate' : has('alumin') ? 'aluminum'
+    : has('ballistic') ? 'ballistic nylon' : has('leather') ? 'leather' : has('waxed') ? 'waxed canvas' : has('canvas') ? 'canvas' : has('cordura') ? 'cordura'
+    : category === 'roller' ? 'polycarbonate' : has('heritage') ? 'canvas' : 'nylon';
+  return { material, capacity_l: cap };
+}
 export function catalogRows() {
   const brands = [], models = [], seen = new Map();
   for (const [b, m, category, style_tags] of CATALOG) {
     if (!seen.has(b)) { seen.set(b, 'br_' + slug(b)); brands.push({ id: seen.get(b), name: b, created_by: 'seed', created_at: '2026-12-08' }); }
-    models.push({ id: 'md_' + slug(b) + '_' + slug(m), brand_id: seen.get(b), name: m, category, style_tags, created_by: 'seed', created_at: '2026-12-08' });
+    models.push({ id: 'md_' + slug(b) + '_' + slug(m), brand_id: seen.get(b), name: m, category, style_tags, created_by: 'seed', created_at: '2026-12-08', ...guessDetails(m, category, style_tags) });
   }
   return { brands, models };
 }
