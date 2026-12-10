@@ -548,3 +548,35 @@ html.matrix-open #feed, html.matrix-open #drawer { visibility: hidden; }
 #boot-status:empty { display: none; }
 #boot-status .loading-line { border: 0; padding: 0; background: none; }
 html.booting #stats, html.booting #legend { visibility: hidden; }
+/* world of bags: outline, spokes, hubs, bridges between categories */
+.mx-links { position: absolute; inset: 0; pointer-events: none; transition: opacity .25s ease; }
+.mx-links.fading { opacity: 0; }
+.mx-world { fill: none; stroke: var(--wire); stroke-width: 1; }
+.mx-world.fine { stroke: var(--wire-fine); }
+.mx-spoke { stroke-width: 1; opacity: .38; }
+.mx-bridge { stroke: var(--dim); opacity: .3; stroke-dasharray: 3 4; }
+.mx-hub { opacity: .95; }
+.mx-cat { transform: translate(-50%, calc(-100% - 10px)); font-size: 10px; padding: 2px 6px; background: var(--bg); border: 1px solid var(--cc, var(--line)); color: var(--ink); z-index: 2; }
+.mx-cat span { color: var(--cc, var(--neon)); }
+/* hover: a little bigger, and a solid label */
+.mb:hover, .mb:focus-visible, .mb.picked { transform: scale(1.22) !important; }
+.mb-name { background: var(--bg) !important; border: 1px solid var(--line); opacity: 0; }
+.mb .tinted { filter: drop-shadow(0 0 6px var(--bg)); }
+/* bag profile */
+#modal:has(.bagprof) { width: min(720px, 94vw); max-height: 88vh; }
+.bagprof { position: relative; display: flex; flex-direction: column; gap: 14px; }
+.bagprof .close { position: absolute; top: -4px; right: -4px; font-size: 18px; }
+.bp-head { display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: center; }
+.bp-pic { width: 180px; height: 180px; display: flex; align-items: center; justify-content: center; background: var(--checker); }
+.bp-pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.bp-pic svg { width: 62%; height: 62%; }
+.bp-head h2 { margin: 2px 0 6px; font-size: 24px; }
+.bp-colors { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 8px; font: 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+.bp-color { display: inline-flex; align-items: center; gap: 5px; }
+.bp-head .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bp-stats { justify-content: space-between; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0; }
+@media (max-width: 600px) { .bp-head { grid-template-columns: 1fr; } .bp-pic { width: 100%; } }
+.bagprof { padding: 22px 24px 18px; }
+.bagprof .close { top: 10px; right: 10px; }
+.bp-stats > div { min-width: 0; }
+.mx-bridge { opacity: .2; }

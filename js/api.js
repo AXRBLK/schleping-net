@@ -90,7 +90,7 @@ async function remoteCall(action, payload) {
 }
 
 /* ---------------- demo backend ---------------- */
-const LS = 'schleping.demo.v2'; // bump when the sample world changes
+const LS = 'schleping.demo.v3'; // bump when the sample world changes
 let db = null, demoMe = null;
 function loadDemo() {
   db = demoWorld();

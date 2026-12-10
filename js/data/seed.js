@@ -113,9 +113,19 @@ export function demoWorld() {
   const t = { schlepers: [], brands, models, bags: [], schleps: [], moments: [], votes: [], follows: [], outposts: [] };
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const used = new Map(), hash = (str) => { let h = 0; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+  PEOPLE.forEach(([, , , , bags]) => bags.forEach((bm) => { const [b, m] = bm.split('|'), id = 'md_' + slug(b) + '_' + slug(m); used.set(id, (used.get(id) || 0) + 1); }));
   PEOPLE.forEach(([handle, name, home, bio, bags, schleps], i) => {
     const c = cityByName(home), sid = 's_' + handle;
     t.schlepers.push({ id: sid, handle, display_name: name, avatar_url: '', bio, home_city: c.label, home_lat: c.lat, home_lng: c.lng, home_cc: c.cc, lang: defaultLangFor(c.cc), created_at: '2026-01-0' + (1 + (i % 9)) });
+    // Twice the trunk: each sample schleper also owns as many extra bags as they started with, picked
+    // from catalog models that are still rare in the sample world, so every category fills out.
+    const own = new Set(bags.map((bm) => { const [b, m] = bm.split('|'); return 'md_' + slug(b) + '_' + slug(m); }));
+    const extra = [];
+    for (let k = 0; extra.length < bags.length && k < models.length; k++) {
+      const pick = [...models].filter((x) => !own.has(x.id)).sort((x, y) => (used.get(x.id) || 0) - (used.get(y.id) || 0) || hash(handle + x.id) - hash(handle + y.id))[0];
+      if (!pick) break; own.add(pick.id); used.set(pick.id, (used.get(pick.id) || 0) + 1); extra.push(pick);
+    }
     const bagIds = bags.map((bm, j) => {
       const [b, m] = bm.split('|'), id = `bag_${handle}_${j}`;
       const been = [c, ...schleps.map((x) => cityByName(x[1]))].filter((x, k, a) => x && a.indexOf(x) === k).slice(0, 4);
@@ -123,6 +133,11 @@ export function demoWorld() {
       t.bags.push({ id, schleper_id: sid, model_id: 'md_' + slug(b) + '_' + slug(m), nickname: '', notes: '', image_url: '', created_at: '2026-01-10', color: sampleColor(id), material: md.material || '', capacity_l: md.capacity_l || '',
         places: JSON.stringify(been.map((x) => ({ label: x.label, cc: x.cc, lat: x.lat, lng: x.lng }))) });
       return id;
+    });
+    extra.forEach((md, k) => {
+      const id = `bag_${handle}_x${k}`, trip = cityByName(schleps[k % schleps.length][1]);
+      t.bags.push({ id, schleper_id: sid, model_id: md.id, nickname: '', notes: '', image_url: '', created_at: '2026-02-1' + (k % 9), color: sampleColor(id), material: md.material || '', capacity_l: md.capacity_l || '',
+        places: JSON.stringify([c, trip].filter((x, q, a) => x && a.indexOf(x) === q).map((x) => ({ label: x.label, cc: x.cc, lat: x.lat, lng: x.lng }))) });
     });
     schleps.forEach(([from, to, title, start, end], j) => {
       const a = cityByName(from), b = cityByName(to), id = `sch_${handle}_${j}`;

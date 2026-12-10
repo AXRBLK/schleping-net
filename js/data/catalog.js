@@ -44,6 +44,48 @@ export const CATALOG = [
   ['Hyperlite Mountain Gear', 'Southwest 40', 'backpack', 'ultralight,dyneema,outdoor'],
   ['Gregory', 'Baltoro 65', 'backpack', 'outdoor,trekking'],
   ['Longchamp', 'Le Pliage Original L', 'tote', 'packable,heritage'],
+  ['Porter-Yoshida & Co.', 'Haven Helmet Bag', 'tote', 'xpac,heritage,urban'],
+  ['Baggu', 'Standard Baggu', 'tote', 'packable,colorful'],
+  ['Baggu', 'Medium Nylon Crescent Bag', 'sling', 'urban,colorful'],
+  ['Bellroy', 'Sling 7L', 'sling', 'minimalist,urban'],
+  ['Peak Design', 'Everyday Sling 6L', 'sling', 'camera,techwear'],
+  ['Aer', 'City Sling 2', 'sling', 'techwear,urban'],
+  ['Patagonia', 'Ultralight Black Hole Mini Hip Pack', 'sling', 'packable,outdoor'],
+  ['Cotopaxi', 'Batac 16L', 'daypack', 'colorful,packable'],
+  ['Herschel', 'Little America', 'backpack', 'heritage,urban'],
+  ['Herschel', 'Retreat', 'daypack', 'heritage,urban'],
+  ['Arc\'teryx', 'Granville 16', 'daypack', 'weatherproof,minimalist,urban'],
+  ['Arc\'teryx', 'Mantis 26', 'backpack', 'outdoor,minimalist'],
+  ['Arc\'teryx', 'Arro 22', 'daypack', 'weatherproof,minimalist'],
+  ['Mystery Ranch', '2-Day Assault', 'backpack', 'rugged,made-in-usa'],
+  ['Mystery Ranch', 'Mission Duffel 55', 'duffel', 'rugged,outdoor'],
+  ['Osprey', 'Transporter 40', 'duffel', 'outdoor,weatherproof'],
+  ['Osprey', 'Aether 55', 'backpack', 'outdoor,trekking'],
+  ['Deuter', 'Futura 27', 'backpack', 'outdoor,trekking'],
+  ['Fjällräven', 'Kånken No. 2 Laptop', 'daypack', 'heritage,waxed'],
+  ['Fjällräven', 'Splitpack Large', 'duffel', 'heritage,outdoor'],
+  ['Filson', 'Rugged Twill Tote', 'tote', 'heritage,canvas,rugged'],
+  ['Filson', 'Original Briefcase', 'briefcase', 'heritage,canvas,business'],
+  ['Tumi', 'Alpha Bravo Navigation Backpack', 'backpack', 'ballistic-nylon,business'],
+  ['Tumi', 'Alpha 3 Expandable Briefcase', 'briefcase', 'ballistic-nylon,business'],
+  ['Briggs & Riley', 'Rhapsody Tote', 'tote', 'business,minimalist'],
+  ['Rimowa', 'Original Check-In M', 'roller', 'aluminum,luxury'],
+  ['July', 'Carry On Light', 'roller', 'polycarbonate,minimalist'],
+  ['Away', 'The Everywhere Bag', 'duffel', 'minimalist,urban'],
+  ['Monos', 'Metro Duffel', 'duffel', 'minimalist,urban'],
+  ['Samsonite', 'Pro Slim Backpack', 'backpack', 'business,minimalist'],
+  ['Chrome Industries', 'Barrage Cargo', 'backpack', 'weatherproof,cycling'],
+  ['Timbuk2', 'Authority Pack', 'backpack', 'urban,cycling'],
+  ['Mission Workshop', 'The Speedwell', 'messenger', 'techwear,urban,weatherproof'],
+  ['Ortlieb', 'Messenger Bag', 'messenger', 'weatherproof,cycling'],
+  ['Ortlieb', 'Duffle RS 85L', 'duffel', 'weatherproof,outdoor'],
+  ['Tom Bihn', 'Pilot', 'briefcase', 'one-bag,made-in-usa'],
+  ['Tom Bihn', 'Daylight Backpack', 'daypack', 'packable,made-in-usa'],
+  ['Evergoods', 'Mountain Hip Pack 3.5L', 'sling', 'techwear,outdoor'],
+  ['GORUCK', 'Bullet 15L', 'daypack', 'rugged,made-in-usa'],
+  ['Able Carry', 'Daily Plus', 'daypack', 'techwear,minimalist'],
+  ['Db', 'Ramverk Carry-on', 'roller', 'polycarbonate,minimalist'],
+  ['Db', 'Hugger Backpack 30L', 'backpack', 'weatherproof,minimalist'],
 ];
 
 export const CATEGORIES = ['backpack', 'travel pack', 'daypack', 'duffel', 'roller', 'tote', 'messenger', 'briefcase', 'sling', 'other'];
@@ -60,7 +102,7 @@ export function guessDetails(name, category, tags = '') {
   const t = String(tags).toLowerCase(), has = (k) => t.includes(k) || String(name).toLowerCase().includes(k);
   const material = has('xpac') || has('x-pac') ? 'x-pac' : has('dyneema') ? 'dyneema' : has('polycarbonate') ? 'polycarbonate' : has('alumin') ? 'aluminum'
     : has('ballistic') ? 'ballistic nylon' : has('leather') ? 'leather' : has('waxed') ? 'waxed canvas' : has('canvas') ? 'canvas' : has('cordura') ? 'cordura'
-    : category === 'roller' ? 'polycarbonate' : has('heritage') ? 'canvas' : 'nylon';
+    : has('nylon') ? 'nylon' : category === 'roller' ? 'polycarbonate' : has('heritage') ? 'canvas' : 'nylon';
   return { material, capacity_l: cap };
 }
 export function catalogRows() {
