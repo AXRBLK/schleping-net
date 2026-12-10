@@ -521,7 +521,7 @@ html.translating #actions .lang-btn img { animation: langpulse 1s ease-in-out in
 /* a bag: just its picture, no border, drifting a little */
 .mb { position: absolute; padding: 0 !important; border: 0 !important; background: none !important; color: var(--tint); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: left .5s cubic-bezier(.2,.8,.2,1), top .5s cubic-bezier(.2,.8,.2,1), width .5s, height .5s, transform .18s ease, opacity .3s ease; }
 .mb.new, .mb.gone { opacity: 0; transform: scale(.6); pointer-events: none; }
-.mb > img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); pointer-events: none; }
+.mb img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); pointer-events: none; }
 .mb svg { width: 78%; height: 78%; pointer-events: none; }
 .mb .tinted { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
 .mb:hover, .mb:focus-visible, .mb.picked { z-index: 3; transform: scale(1.5); outline: none; }
@@ -559,7 +559,6 @@ html.booting #stats, html.booting #legend { visibility: hidden; }
 .mx-cat { transform: translate(-50%, calc(-100% - 10px)); font-size: 10px; padding: 2px 6px; background: var(--bg); border: 1px solid var(--cc, var(--line)); color: var(--ink); z-index: 2; }
 .mx-cat span { color: var(--cc, var(--neon)); }
 /* hover: a little bigger, and a solid label */
-.mb:hover, .mb:focus-visible, .mb.picked { transform: scale(1.22) !important; }
 .mb-name { background: var(--bg) !important; border: 1px solid var(--line); opacity: 0; }
 .mb .tinted { filter: drop-shadow(0 0 6px var(--bg)); }
 /* bag profile */
@@ -580,3 +579,31 @@ html.booting #stats, html.booting #legend { visibility: hidden; }
 .bagprof .close { top: 10px; right: 10px; }
 .bp-stats > div { min-width: 0; }
 .mx-bridge { opacity: .2; }
+/* Globe / Matrix switch under the sign-in button */
+#view-toggle { position: fixed; z-index: 45; right: 16px; top: calc(var(--top-h, 64px) + 8px); display: flex; background: var(--panel); backdrop-filter: blur(8px); }
+#view-toggle button { display: inline-flex; align-items: center; gap: 6px; font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 7px 12px; }
+#view-toggle .ico { width: 14px; height: 14px; }
+html.booting #view-toggle { visibility: hidden; }
+/* the matrix now sits below the header, so the header and the switch stay in reach */
+#matrix { top: var(--top-h, 64px) !important; }
+.mx-top { padding-right: 190px; }
+/* obvious close button */
+.mx-close { width: 40px; height: 40px; border-radius: 50% !important; background: var(--neon) !important; color: var(--neon-ink) !important; border: 0 !important; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px color-mix(in srgb, var(--neon) 25%, transparent); }
+.mx-close:hover { filter: brightness(1.1); transform: scale(1.06); }
+/* sphere */
+.mx-sky { position: absolute; inset: 0; pointer-events: none; }
+#mx-space { cursor: grab; touch-action: none; }
+#mx-space:active { cursor: grabbing; }
+.mb { left: 0; top: 0; transition: opacity .3s ease !important; will-change: transform; }
+.mb .mbi { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; transition: transform .18s ease; }
+.mb:hover .mbi, .mb:focus-visible .mbi, .mb.picked .mbi { transform: scale(1.22); }
+.mb:hover, .mb:focus-visible, .mb.picked { transform: none; }
+.mb.back { opacity: .16; pointer-events: none; }
+.mb.back .mb-name { display: none; }
+.mx-cat { left: 0; top: 0; cursor: pointer; transition: opacity .2s; pointer-events: auto; }
+.mx-cat.back { opacity: .2; pointer-events: none; }
+.mx-cat:hover { background: var(--cc); color: var(--bg); }
+.catdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cc); margin-right: 5px; }
+.mb .mbi { position: relative; }
+#mx-space { position: relative; overflow: hidden; }
+.mx-cat { z-index: 150 !important; }
