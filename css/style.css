@@ -650,3 +650,9 @@ html.booting #quick-adds, html.matrix-open #quick-adds { visibility: hidden; }
 html.has-adds #drawer { top: calc(var(--top-h, 61px) + 50px); }
 html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 50px); }
 @media (max-width: 900px) { #quick-adds { right: 8px; } html.has-adds body.feed-open #feed { top: calc(var(--top-h, 104px) + 50px); } }
+/* stacked: Log schlep over Add bag, same width */
+#quick-adds { flex-direction: column; align-items: stretch; gap: 6px; }
+#quick-adds button { text-align: left; }
+html.has-adds #drawer { top: calc(var(--top-h, 61px) + 90px); }
+html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 90px); }
+@media (max-width: 900px) { html.has-adds body.feed-open #feed { top: calc(var(--top-h, 104px) + 90px); } }
