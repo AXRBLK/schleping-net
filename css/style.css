@@ -675,3 +675,8 @@ button.ib .ib-ico svg.ico { width: 20px !important; height: 20px !important; str
 button.small.ib .ib-ico svg.ico { width: 17px !important; height: 17px !important; }
 button.ib .ib-ico { gap: 4px; font-size: 15px; }
 #quick-adds button.ib { min-width: 56px; justify-content: center; }
+/* quick add buttons: one row (schlep, bag, outpost) under the language button */
+#quick-adds { flex-direction: row; align-items: flex-start; gap: 8px; }
+html.has-adds #drawer { top: calc(var(--top-h, 61px) + 54px); }
+html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 54px); }
+@media (max-width: 900px) { html.has-adds body.feed-open #feed { top: calc(var(--top-h, 104px) + 54px); } }

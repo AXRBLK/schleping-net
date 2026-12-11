@@ -386,13 +386,33 @@ function fitSearch() {
   const top = $('#top'), q = $('#top .search'), acts = $('#actions'), brand = $('#top .brandbox');
   if (!top || !q || !acts) return;
   top.classList.remove('search-inline');
+  if ($('#view-toggle')) $('#view-toggle').style.marginRight = ''; // measure from the resting layout
+  if (window.innerWidth < 1000) centerToggle();
   document.documentElement.style.setProperty('--top-h', (top.getBoundingClientRect().bottom | 0) + 'px');
   if (window.innerWidth < 1000) return;
   const vt = $('#view-toggle'), a = q.getBoundingClientRect(), c = brand.getBoundingClientRect();
   const b = { left: Math.min(acts.getBoundingClientRect().left, vt ? vt.getBoundingClientRect().left : Infinity) };
   if (a.right + 12 > b.left || a.left - 12 < c.right) top.classList.add('search-inline');
+  centerToggle();
+}
+// Globe/Matrix sits halfway between the search bar and the buttons on the right.
+function centerToggle() {
+  const vt = $('#view-toggle'), q = $('#top .search'), acts = $('#actions');
+  if (!vt || !q || !acts) return;
+  vt.style.marginRight = '';
+  if (window.innerWidth < 1000) return;
+  // measure, then nudge until the space on each side matches (the search can shift as the toggle moves)
+  let m = 0;
+  for (let i = 0; i < 3; i++) {
+    const v = vt.getBoundingClientRect(), d = (v.left - q.getBoundingClientRect().right) - (acts.getBoundingClientRect().left - v.right);
+    if (Math.abs(d) < 1) break;
+    m = Math.max(0, m + d / 2); vt.style.marginRight = m + 'px';
+  }
 }
 window.addEventListener('resize', () => fitSearch());
+// widths change when the fonts arrive or labels translate, so re-centre the Globe/Matrix switch then too
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => centerToggle()); ['#view-toggle', '#actions', '#top .search'].forEach((q) => { const el = document.querySelector(q); if (el) ro.observe(el); }); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitSearch());
 if (document.fonts) document.fonts.ready.then(() => fitSearch());
 function renderTop() {
   applyScheme();
@@ -409,7 +429,7 @@ function renderTop() {
   // Log schlep and Add bag sit on their own row, right under the language button.
   let qa = $('#quick-adds');
   if (!qa) { qa = document.createElement('div'); qa.id = 'quick-adds'; document.body.appendChild(qa); }
-  qa.innerHTML = m ? `<button class="primary ib" data-act="add-schlep">${ibx(ICONS.schlep, t('Log schlep'))}</button><button class="primary ib" data-act="add-bag">${ibx(ICONS.bag, t('Add bag'))}</button>` : '';
+  qa.innerHTML = m ? `<button class="primary ib" data-act="add-schlep">${ibx(ICONS.schlep, t('Log schlep'))}</button><button class="primary ib" data-act="add-bag">${ibx(ICONS.bag, t('Add bag'))}</button><button class="primary ib" data-act="add-outpost">${ibx(ICONS.outpost, t('Add outpost'))}</button>` : '';
   document.documentElement.classList.toggle('has-adds', !!m);
   requestAnimationFrame(fitSearch);
   renderViewToggle();
@@ -823,7 +843,7 @@ function spinFrame(now) {
   const dt = Math.min(0.05, (now - mx.last) / 1000); mx.last = now;
   const W = space.clientWidth, H = space.clientHeight, cx = W / 2, cy = H / 2;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, paused = mx.hover || mx.drag || $('#modal').open;
-  if (!paused && !reduce) mx.rot.lam += dt * 0.16;
+  if (!paused && !reduce) mx.rot.lam += dt * 0.07;
   mx.R += (mx.Rt - mx.R) * Math.min(1, dt * 5);
   const R = (Math.min(W, H) / 2 - 40) * mx.R;
   for (const n of mx.nodes) { const k = Math.min(1, dt * 6); n.cur = norm3([n.cur[0] + (n.v[0] - n.cur[0]) * k, n.cur[1] + (n.v[1] - n.cur[1]) * k, n.cur[2] + (n.v[2] - n.cur[2]) * k]); n.curAng += (n.ang - n.curAng) * k; }
@@ -976,6 +996,7 @@ function enterFlat(center, zoom) {
   state.flat = true; mapApi.show(center, zoom); $('#stage').classList.add('flat'); globe.pause(true); renderStats();
 }
 function select(sid, hot = null) {
+  if (mx.open && sid) closeMatrix(); // the profile opens on the globe, so leave the matrix
   index();
   const s = S.get(sid); if (!s) return;
   if (state.sel !== sid) $('#drawer').scrollTop = 0;
@@ -1461,7 +1482,7 @@ function openSchlepForm(editId) {
     const route = stops.map((x, i) => ({ label: x.picker.value.label, lat: x.picker.value.lat, lng: x.picker.value.lng, start: x.date.value || (i ? '' : f.start.value) }));
     const last = route[route.length - 1], before = new Set(world.schleps.map((s) => s.id)), r = ret.value;
     const tripPins = pins.filter((x) => x.picker.value).map((x) => { const v = x.picker.value, near = [...route].sort((p1, p2) => nearKm(p1, v) - nearKm(p2, v))[0];
-      return { category: x.cat, name: v.name || String(v.label).split(' · ')[0], place: v.label, address: String(v.label).split(' · ')[1] || '', lat: v.lat, lng: v.lng, cc: v.cc || '', city: near ? near.label : '', note: x.note.value, date: near ? near.start : '' }; });
+      return { id: x.id || undefined, category: x.cat, name: v.name || String(v.label).split(' · ')[0], place: v.label, address: String(v.label).split(' · ')[1] || '', lat: v.lat, lng: v.lng, cc: v.cc || '', city: near ? near.label : '', note: x.note.value, date: x.id ? x.date0 : (near ? near.start : '') }; });
     clearInterval(titleTimer);
     await call(ed ? 'updateSchlep' : 'addSchlep', { id: ed ? ed.id : undefined, pins: tripPins, title: f.title.value || autoTitle(), origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng,
       stops: route, return: r ? { label: r.label, lat: r.lat, lng: r.lng } : null,
@@ -1525,16 +1546,29 @@ function openSchlepForm(editId) {
 
   // Pins along the way: one row per pin, with its category, a place search and a note.
   const pins = [], pinBox = $('#pin-rows', form);
+  // Tapping a pin's icon cycles its category. Pins already on the schlep (when editing) load in here too.
+  const catBtn = (cat) => { const c = PINCAT[cat]; return c ? `${c.icon}` : ICO('<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>'); };
+  const addPin = (cat, mo) => {
+    const row = document.createElement('div');
+    row.className = 'pin-row';
+    row.innerHTML = `<button type="button" class="pin-cat" title="${esc(cat ? t(PINCAT[cat].label) + ' · ' + t('tap to change') : t('Pick a category'))}">${catBtn(cat)}</button><div class="stop-pick"></div><input class="pin-note" maxlength="300" placeholder="${esc(t('Note'))}"><button type="button" class="stop-btn del" aria-label="${esc(t('Remove this pin'))}">✕</button>`;
+    const last = stops.map((x) => x.picker.value).filter(Boolean).pop();
+    const init = mo && isFinite(+mo.lat) && mo.lat !== '' ? { label: mo.place || mo.title, name: mo.title, lat: +mo.lat, lng: +mo.lng, cc: mo.pin_cc || '' } : null;
+    const entry = { cat, row, id: mo ? mo.id : null, date0: mo ? mo.date : '', picker: cityPicker($('.stop-pick', row), init, () => {}, { places: cfg().place_search !== false, near: last ? { lat: last.lat, lng: last.lng } : null }), note: $('.pin-note', row) };
+    if (mo) entry.note.value = mo.note || '';
+    $('.pin-cat', row).addEventListener('click', () => {
+      const i = PIN_CATEGORIES.indexOf(entry.cat); entry.cat = PIN_CATEGORIES[(i + 1) % PIN_CATEGORIES.length];
+      const b = $('.pin-cat', row); b.innerHTML = catBtn(entry.cat); b.title = t(PINCAT[entry.cat].label) + ' · ' + t('tap to change');
+    });
+    $('.del', row).addEventListener('click', () => { pins.splice(pins.indexOf(entry), 1); row.remove(); });
+    pins.push(entry); pinBox.appendChild(row);
+    return entry;
+  };
   form.querySelectorAll('[data-addpin]').forEach((btn) => btn.addEventListener('click', () => {
     if (pins.length >= 12) return toast(t('Up to 12 pins per schlep'));
-    const cat = btn.dataset.addpin, row = document.createElement('div');
-    row.className = 'pin-row';
-    row.innerHTML = `<span class="pin-cat" title="${esc(t(PINCAT[cat].label))}">${PINCAT[cat].icon}</span><div class="stop-pick"></div><input class="pin-note" maxlength="300" placeholder="${esc(t('Note'))}"><button type="button" class="stop-btn del" aria-label="${esc(t('Remove this pin'))}">✕</button>`;
-    const last = stops.map((x) => x.picker.value).filter(Boolean).pop();
-    const entry = { cat, row, picker: cityPicker($('.stop-pick', row), null, () => {}, { places: cfg().place_search !== false, near: last ? { lat: last.lat, lng: last.lng } : null }), note: $('.pin-note', row) };
-    $('.del', row).addEventListener('click', () => { pins.splice(pins.indexOf(entry), 1); row.remove(); });
-    pins.push(entry); pinBox.appendChild(row); $('.stop-pick input', row).focus();
+    const e = addPin(btn.dataset.addpin); $('.stop-pick input', e.row).focus();
   }));
+  if (ed) (world.moments || []).filter((mo) => mo.schlep_id === ed.id && mo.kind === 'pin').slice(0, 12).forEach((mo) => addPin(PINCAT[mo.category] ? mo.category : '', mo));
 
   // Title: airport codes along the route plus the bag count, until the schleper types their own.
   let titleTouched = !!(ed && ed.title);

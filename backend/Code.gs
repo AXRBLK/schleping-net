@@ -389,7 +389,21 @@ function handle_(req) {
         s.bag_ids = String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','); s.notes = str_(p.notes, 500);
         s.stops = route.stops.length > 1 ? JSON.stringify(route.stops) : ''; s.private = p.private ? 'TRUE' : '';
         update_('Schleps', s);
-        addTripPins_(me, s.id, p.pins);
+        // Pins: ones sent with an id are edited in place, ones no longer sent are removed, the rest are new.
+        const sent = Array.isArray(p.pins) ? p.pins.slice(0, 12) : [], keep = {};
+        sent.forEach(function (x) { if (x && x.id) keep[x.id] = x; });
+        rows_('Moments').filter(function (m) { return m.schlep_id === s.id && m.kind === 'pin'; }).forEach(function (m) {
+          const x = keep[m.id];
+          if (!x) return;
+          if (!geo_(x.lat, x.lng)) return;
+          m.category = PIN_CATEGORIES.indexOf(x.category) >= 0 ? x.category : m.category;
+          m.title = str_(x.name || x.place, 80); m.place = str_(x.place, 80); m.note = str_(x.note, 500);
+          if (Number(m.lat) !== Number(x.lat) || Number(m.lng) !== Number(x.lng)) { m.lat = Number(x.lat); m.lng = Number(x.lng); try { m.pin_cc = countryOf_(x.lat, x.lng) || m.pin_cc; } catch (e) { /* keep */ } }
+          update_('Moments', m);
+        });
+        rows_('Moments').filter(function (m) { return m.schlep_id === s.id && m.kind === 'pin' && !keep[m.id]; }).forEach(function (m) { trashImage_(m.image_file_id); });
+        remove_('Moments', function (m) { return m.schlep_id === s.id && m.kind === 'pin' && !keep[m.id]; });
+        addTripPins_(me, s.id, sent.filter(function (x) { return x && !x.id; }));
         break;
       }
       case 'setPrivate': {

@@ -262,7 +262,14 @@ function demoCall(action, p) {
         dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: old ? old.created_at : today(),
         stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '', private: p.private ? 'TRUE' : '' });
       if (old) db.schleps.splice(at, 1, db.schleps.pop()); // an edit keeps its place
-      (Array.isArray(p.pins) ? p.pins : []).slice(0, 12).forEach((x) => {
+      if (old) {
+        const keep = new Map((Array.isArray(p.pins) ? p.pins : []).filter((x) => x && x.id).map((x) => [x.id, x]));
+        db.moments = db.moments.filter((m) => !(m.schlep_id === schId && m.kind === 'pin' && !keep.has(m.id)));
+        db.moments.forEach((m) => { const x = keep.get(m.id); if (!x || m.schlep_id !== schId || !isFinite(x.lat) || x.lat === '') return;
+          if (PIN_CATEGORIES.includes(x.category)) m.category = x.category;
+          m.title = str(x.name || x.place, 80); m.place = str(x.place, 80); m.note = str(x.note, 500); m.lat = Number(x.lat); m.lng = Number(x.lng); });
+      }
+      (Array.isArray(p.pins) ? p.pins : []).filter((x) => x && !x.id).slice(0, 12).forEach((x) => {
         if (!x || !isFinite(x.lat) || !isFinite(x.lng) || x.lat === '' || !PIN_CATEGORIES.includes(x.category)) return;
         db.moments.push({ id: uid('mo'), schlep_id: schId, kind: 'pin', category: x.category, title: str(x.name || x.place, 80), note: str(x.note, 500), date: str(x.date, 10), place: str(x.place, 80), lat: Number(x.lat), lng: Number(x.lng), image_url: '', created_at: today(), proof: '', proof_cc: '', pin_cc: /^[A-Z]{2}$/.test(x.cc || '') ? x.cc : '' });
         if (x.category === 'store') demoOutpost({ name: x.name || x.place, kind: 'shop', city: x.city, cc: x.cc, lat: x.lat, lng: x.lng, note: x.note });
