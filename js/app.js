@@ -142,6 +142,8 @@ const nearKm = (a, b) => d3.geoDistance([+a.lng, +a.lat], [+b.lng, +b.lat]) * 63
 // Line icons (inherit the text colour), used instead of emoji so they match every scheme.
 const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
+  // outpost: a tower with a beacon (glyph set, round 4 D)
+  outpost: ICO('<path d="M12 21V3"/><path d="M6.5 6.5h11M8.5 11h7M10.5 15.5h3"/><circle cx="12" cy="3" r="1.5" fill="currentColor" stroke="none"/>'),
   // schlep: a spiral that heads out from home (glyph set, round 4 C)
   schlep: ICO('<path d="M10.5 12a1.5 1.5 0 1 1 3 0 3 3 0 1 1-6 0 4.5 4.5 0 1 1 9 0H20"/><circle cx="21.2" cy="12" r="1.5" fill="currentColor" stroke="none"/>'),
   shop: ICO('<path d="M4.5 8.5h15l-1.2 11.1a1.6 1.6 0 0 1-1.6 1.4H7.3a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 11V7.2a3.5 3.5 0 0 1 7 0V11"/>'),
@@ -532,7 +534,7 @@ function lastAction(sid) {
   for (const mo of world.moments || []) if (mineSch.has(mo.schlep_id)) ev.push({ when: when(mo.created_at, mo.date), icon: mo.kind === 'pin' ? (PINCAT[mo.category] || {}).icon || ICONS.fun : ICONS.fun,
     text: mo.kind === 'pin' ? t('Dropped a pin: {place}', { place: mo.title || mo.place }) : mo.kind === 'pic' ? t('Added a picture') : mo.kind === 'note' ? t('Added a note') : t('Added a date') });
   for (const r of world.repairs || []) if (r.schleper_id === sid) ev.push({ when: when(r.created_at, r.date), icon: ICONS.repair, text: t('Logged a repair: {title}', { title: r.title || t('Repair') }) });
-  for (const o of world.outposts || []) if (o.schleper_id === sid) ev.push({ when: when(o.created_at), icon: (KIND[o.kind] || KIND.shop).icon, text: t('Saved an outpost: {name}', { name: o.name }) });
+  for (const o of world.outposts || []) if (o.schleper_id === sid) ev.push({ when: when(o.created_at), icon: ICONS.outpost, text: t('Saved an outpost: {name}', { name: o.name }) });
   return ev.sort((a, b) => String(b.when).localeCompare(String(a.when)))[0] || null;
 }
 // "3 days ago" in the reader's language.
