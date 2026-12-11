@@ -142,6 +142,8 @@ const nearKm = (a, b) => d3.geoDistance([+a.lng, +a.lat], [+b.lng, +b.lat]) * 63
 // Line icons (inherit the text colour), used instead of emoji so they match every scheme.
 const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
+  // schlep: a spiral that heads out from home (glyph set, round 4 C)
+  schlep: ICO('<path d="M10.5 12a1.5 1.5 0 1 1 3 0 3 3 0 1 1-6 0 4.5 4.5 0 1 1 9 0H20"/><circle cx="21.2" cy="12" r="1.5" fill="currentColor" stroke="none"/>'),
   shop: ICO('<path d="M4.5 8.5h15l-1.2 11.1a1.6 1.6 0 0 1-1.6 1.4H7.3a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 11V7.2a3.5 3.5 0 0 1 7 0V11"/>'),
   repair: ICO('<rect x="4" y="3.5" width="10" height="2.5" rx="1"/><rect x="4" y="18" width="10" height="2.5" rx="1"/><path d="M6 6v12M12 6v12M6 10l6-2M6 14l6-2M6 17.5l6-2"/><ellipse cx="19" cy="5.2" rx=".9" ry="1.6"/><path d="M19 7.6V19l-.6 1.8"/><path d="M12 8c2.6-.4 4.4-1.6 5.6-3"/>'),
   storage: ICO('<rect x="4" y="7.5" width="16" height="12" rx="2"/><path d="M9.5 7.5V5.2a.7.7 0 0 1 .7-.7h3.6a.7.7 0 0 1 .7.7v2.3"/><path d="M8 7.5v12M16 7.5v12"/><path d="M7 21v-1.5M17 21v-1.5"/>'),
@@ -525,7 +527,7 @@ setInterval(() => { if (globe && ((state.tab === 'people' && state.peopleScope =
 function lastAction(sid) {
   const ev = [], when = (...v) => v.find((x) => x) || '';
   for (const b of world.bags) if (b.schleper_id === sid && !isPrivate(b)) ev.push({ when: when(b.created_at), icon: ICONS.storage, text: t('Added a bag: {name}', { name: bagName(b) }) });
-  for (const x of world.schleps) if (x.schleper_id === sid && !isPrivate(x)) ev.push({ when: when(x.created_at, x.start_date), icon: ICO('<path d="M3 17c4-8 14-8 18 0"/><circle cx="3" cy="17" r="1.6"/><circle cx="21" cy="17" r="1.6"/>'), text: t('Logged a schlep: {title}', { title: x.title || routeText(x) }) });
+  for (const x of world.schleps) if (x.schleper_id === sid && !isPrivate(x)) ev.push({ when: when(x.created_at, x.start_date), icon: ICONS.schlep, text: t('Logged a schlep: {title}', { title: x.title || routeText(x) }) });
   const mineSch = new Set(world.schleps.filter((x) => x.schleper_id === sid && !isPrivate(x)).map((x) => x.id));
   for (const mo of world.moments || []) if (mineSch.has(mo.schlep_id)) ev.push({ when: when(mo.created_at, mo.date), icon: mo.kind === 'pin' ? (PINCAT[mo.category] || {}).icon || ICONS.fun : ICONS.fun,
     text: mo.kind === 'pin' ? t('Dropped a pin: {place}', { place: mo.title || mo.place }) : mo.kind === 'pic' ? t('Added a picture') : mo.kind === 'note' ? t('Added a note') : t('Added a date') });
