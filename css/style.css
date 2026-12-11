@@ -614,7 +614,7 @@ html.booting #view-toggle { visibility: hidden; }
 #modal { transform-origin: center; }
 /* matrix header: title left, size switch centred; Globe/Matrix toggle lines up with that row */
 .mx-top { position: relative; min-height: 76px; display: flex; align-items: center; padding-right: 24px; }
-.mx-top .mx-size { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.mx-top .mx-sizewrap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 10px; }
 @media (max-width: 600px) { #view-toggle span { display: none; } #view-toggle button { padding: 9px 11px; } #view-toggle { order: 2; } #actions { order: 2; } #top .search { order: 3; } }
 /* entry forms: a coloured ✕ in the corner, same as Cancel */
 #modal { position: fixed; }
@@ -681,3 +681,8 @@ html.has-adds #drawer { top: calc(var(--top-h, 61px) + 54px); }
 html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 54px); }
 @media (max-width: 900px) { html.has-adds body.feed-open #feed { top: calc(var(--top-h, 104px) + 54px); } }
 .cm-link { color: var(--neon); text-decoration: none; white-space: nowrap; } .cm-link:hover { text-decoration: underline; }
+
+/* matrix Size: plain label + chevron, outside the switch */
+.mx-sizelabel { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.mx-sizelabel svg { opacity: .8; }
+@media (max-width: 900px) { .mx-sizelabel { display: none; } }

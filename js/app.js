@@ -739,7 +739,7 @@ function renderMatrix() {
   const catsAll = [...new Set(all.map((x) => x.m.category || 'other'))].sort((a, b) => catName(a).localeCompare(catName(b)));
   const space = $('#mx-space');
   el.innerHTML = `<div class="mx-top"><div><div class="mono dim">${esc(t('Bag matrix'))}</div><h2>${esc(t('A world of bags'))}</h2></div>
-      <div class="seg mx-size" role="group" aria-label="${esc(t('Bubble size'))}"><span class="mono dim">${esc(t('Size'))}</span>${sizeBtn('count', t('Carried by'))}${sizeBtn('km', t('Km'))}${sizeBtn('score', t('Score'))}</div>
+      <div class="mx-sizewrap"><span class="mx-sizelabel mono" aria-hidden="true">${esc(t('Size'))}<svg viewBox="0 0 8 12" width="6" height="9"><path d="M1.5 1.5L6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="seg mx-size" role="group" aria-label="${esc(t('Bubble size'))}">${sizeBtn('count', t('Carried by'))}${sizeBtn('km', t('Km'))}${sizeBtn('score', t('Score'))}</div></div>
       </div>
     <div class="mx-filters">
       <div class="dlabel">${esc(t('Category'))}</div><div class="chips">${catsAll.map((c) => `<button class="chip ${mx.cats.has(c) ? 'active' : ''}" data-mx="cats" data-k="${esc(c)}" aria-pressed="${mx.cats.has(c)}" style="--cc:${catColor(c)}"><i class="catdot"></i>${esc(catName(c))}</button>`).join('')}</div>
