@@ -472,7 +472,8 @@ function handle_(req) {
       }
       case 'follow': {
         if (p.followee_id === me.id) return fail('You cannot follow yourself');
-        if (!schlepers.some(function (s) { return s.id === p.followee_id; })) return fail('Unknown schleper');
+        // sample schlepers can be followed too, while demo mode is on
+        if (!schlepers.some(function (s) { return s.id === p.followee_id; }) && !(config_().settings.demo_mode && config_().demo.schlepers.some(function (s) { return s.id === p.followee_id; }))) return fail('Unknown schleper');
         const prev = rows_('Follows').filter(function (f) { return f.follower_id === me.id && f.followee_id === p.followee_id; })[0];
         if (prev) sheet_('Follows').deleteRow(prev._row);
         else append_('Follows', { id: uid_('f'), follower_id: me.id, followee_id: p.followee_id, created_at: now_() });

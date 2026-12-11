@@ -637,3 +637,9 @@ html.booting #view-toggle { visibility: hidden; }
 .bag-pick:has(input:checked) .bp-check { opacity: 1; transform: scale(1); }
 .bag-pick:has(input:checked) .bp-img img { transform: scale(1.08); }
 .bag-pick:has(input:focus-visible) { outline: 2px solid var(--neon); outline-offset: 2px; }
+/* Following tab: last thing each schleper did */
+.act-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--ink); min-width: 0; }
+.act-line .ico { width: 15px; height: 15px; flex: none; color: var(--neon); }
+.act-line > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-line .when { color: var(--dim); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; flex: none; }
+.scope-row .scope-seg button { font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 5px 9px; }

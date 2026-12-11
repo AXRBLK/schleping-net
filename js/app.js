@@ -450,10 +450,8 @@ function renderStats() {
 }
 
 function renderFeed() {
-  const tabs = [['cities', t('Top cities')], ['bags', t('Top bags')], ['people', t('Schlepers')]];
-  if (cfg().leaderboard) tabs.push(['leaders', t('Leaders')]);
-  else if (state.tab === 'leaders') state.tab = 'cities';
-  tabs.push(['choice', t('People’s choice')], ['outposts', t('Outposts')]);
+  if (state.tab === 'leaders') state.tab = 'following';
+  const tabs = [['cities', t('Top cities')], ['bags', t('Top bags')], ['people', t('Top schlepers')], ['following', t('Following')], ['choice', t('People’s choice')], ['outposts', t('Outposts')]];
   if (!tabs.some(([k]) => k === state.tab)) state.tab = 'cities';
   let h = `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${state.tab === k}" class="${state.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}">${esc(l)}</button>`).join('')}</div>`;
   const ok = (sid) => matches(sid, state.filter);
@@ -468,11 +466,20 @@ function renderFeed() {
     const list = world.bags.filter((b) => ok(b.schleper_id) && !isPrivate(b)).map((b) => ({ b, st: bagStats(b) })).sort((x, y) => y.st.pts - x.st.pts || y.st.km - x.st.km).slice(0, 60);
     h += `<div class="scope mono">${esc(t('Bag score: km carried, pins on its trips and repairs'))}</div>`;
     h += list.map(({ b, st }, i) => { const p = S.get(b.schleper_id) || {}; return `<div class="row"><div class="rank">${i + 1}</div><div class="thumb">${bagPic(b)}</div><div class="body"><div class="title bagname">${esc(bagName(b))}</div><button class="ghost small mono" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)}</button><div class="mono">${fmtKm(st.km)} km${st.repairs ? ' · ' + esc(plural(st.repairs, '{n} repair', '{n} repairs')) : ''}</div></div>${ptsCell(st.pts)}</div>`; }).join('') || empty(t('No bags in any trunk yet.'));
-  } else if (state.tab === 'leaders') {
-    const ranked = world.schlepers.filter((s) => !s.sample && ok(s.id)).map((s) => ({ s, p: schleperPoints(s.id) })).filter((x) => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 50);
-    h += `<div class="scope mono">${esc(t('All points: pins, countries, km, repairs, outposts and upvotes'))}</div>`;
-    h += ranked.map(({ s, p }, i) => `<div class="row click leader ${state.sel === s.id ? 'hot' : ''}" data-act="open-schleper" data-id="${esc(s.id)}"><div class="rank">${i + 1}</div>${avatar(s)}<div class="body"><div class="title">${esc(s.display_name)}</div><div class="mono">@${esc(s.handle)} · ${esc(t(levelOf(p).cur.name))}</div></div>${ptsCell(p)}</div>`).join('')
-      || empty(t('No points yet. Drop a pin where you are standing to get on the board.'));
+  } else if (state.tab === 'following') {
+    const m = me();
+    if (!m) h += `<div class="empty">${esc(t('Follow schlepers to see what they’ve been up to: new bags, schleps, pins and repairs.'))}<div style="margin-top:12px"><button class="primary" data-act="sign-in">${esc(t('Sign in to follow'))}</button></div></div>`;
+    else {
+      const list = world.follows.filter((f) => f.follower_id === m.id && S.has(f.followee_id)).map((f) => ({ s: S.get(f.followee_id), last: lastAction(f.followee_id) }))
+        .sort((a, b) => (b.last ? b.last.when : '').localeCompare(a.last ? a.last.when : ''));
+      h += `<div class="scope mono">${esc(t('Schlepers you follow, latest first'))}</div>`;
+      h += list.map(({ s: o, last }) => `<div class="row click ${state.sel === o.id ? 'hot' : ''}" data-act="open-schleper" data-id="${esc(o.id)}">${avatar(o)}<div class="body"><div class="title">${esc(o.display_name)}</div><div class="mono">@${esc(o.handle)} · ${esc(city(o.home_city))}</div>${last ? `<div class="act-line">${last.icon}<span>${esc(last.text)}</span>${last.when ? `<span class="mono when">${esc(ago(last.when))}</span>` : ''}</div>` : `<div class="dim">${esc(t('Nothing yet'))}</div>`}</div>${followBtn(o)}</div>`).join('');
+      if (!list.length) {
+        const kin = kindred(m.id).slice(0, 4);
+        h += empty(t('You’re not following anyone yet.'));
+        if (kin.length) h += `<div class="scope mono">${esc(t('Kindred schlepers you might follow'))}</div>` + kin.map(({ s: o }) => `<div class="row click" data-act="open-schleper" data-id="${esc(o.id)}">${avatar(o)}<div class="body"><div class="title">${esc(o.display_name)}</div><div class="mono">@${esc(o.handle)} · ${esc(city(o.home_city))}</div></div>${followBtn(o)}</div>`).join('');
+      }
+    }
   } else if (state.tab === 'choice') {
     const items = [...world.bags.filter((b) => !isPrivate(b) && ok(b.schleper_id)).map((b) => ({ type: 'bag', x: b })), ...world.schleps.filter((x) => !isPrivate(x) && ok(x.schleper_id)).map((x) => ({ type: 'schlep', x }))]
       .sort((a, b) => score(b.type, b.x.id) - score(a.type, a.x.id)).slice(0, 60);
@@ -484,12 +491,13 @@ function renderFeed() {
   } else if (state.tab === 'outposts') {
     const list = (world.outposts || []).filter((o) => (!state.okind || o.kind === state.okind) && inView(o.lat, o.lng)).sort((a, b) => score('outpost', b.id) - score('outpost', a.id)).slice(0, 80);
     h += `<div class="okinds">${[['', '', t('All')], ...OUTPOST_KINDS.map((k) => [k, KIND[k].icon, t(KIND[k].label)])].map(([k, ic, l]) => `<button class="chip ${state.okind === k ? 'active' : ''}" data-act="okind" data-k="${k}">${ic}${esc(l)}</button>`).join('')}</div>`;
-    h += `<div class="op-section"><div class="scope-row"><div class="scope mono">${esc(zoomedIn() ? t('Outposts in view') : t('All outposts · zoom in to narrow'))} ${opQ()}</div>${me() ? `<button class="small" data-act="add-outpost">+ ${esc(t('Outpost'))}</button>` : ''}</div>${OP_HELP()}</div>`;
+    h += `<div class="op-section"><div class="scope-row"><div class="scope mono">${esc(zoomedIn() ? t('Outposts in view') : t('All outposts · zoom in to narrow'))} ${opQ()}</div>${me() ? `<button class="small primary" data-act="add-outpost">+ ${esc(t('Add outpost'))}</button>` : ''}</div>${OP_HELP()}</div>`;
     h += list.map(outpostRow).join('') || empty(zoomedIn() ? t('No outposts saved in this area yet.') : t('No outposts saved yet.'));
   } else {
-    const list = world.schlepers.filter((s) => ok(s.id) && inView(s.home_lat, s.home_lng)).map((s) => ({ s, p: schleperPoints(s.id) })).sort((a, b) => b.p - a.p);
-    h += where();
-    h += list.map(({ s, p }) => `<div class="row click ${state.sel === s.id ? 'hot' : ''}" data-act="open-schleper" data-id="${esc(s.id)}">${avatar(s)}<div class="body"><div class="title">${esc(s.display_name)}</div><div class="mono">@${esc(s.handle)} · ${esc(city(s.home_city))}</div><div class="dim">${esc(plural(bagsOf(s.id).length, '{n} bag', '{n} bags'))} · ${esc(plural(schlepsOf(s.id).length, '{n} schlep', '{n} schleps'))}</div></div>${ptsCell(p)}</div>`).join('') || empty(zoomedIn() ? t('No schlepers are based in this area. Zoom out or pan around.') : t('No schlepers match.'));
+    const onMap = state.peopleScope === 'map';
+    const list = world.schlepers.filter((s) => ok(s.id) && (!onMap || inView(s.home_lat, s.home_lng))).map((s) => ({ s, p: schleperPoints(s.id) })).sort((a, b) => b.p - a.p).slice(0, 100);
+    h += `<div class="scope-row"><div class="scope mono">${esc(onMap ? (zoomedIn() ? t('Based in the area on the map') : t('Everywhere · zoom in to narrow this down')) : t('Ranked by points, worldwide'))}</div><div class="seg scope-seg" role="group" aria-label="${esc(t('Where'))}"><button class="${onMap ? '' : 'on'}" data-act="people-scope" data-k="global" aria-pressed="${!onMap}">${esc(t('Global'))}</button><button class="${onMap ? 'on' : ''}" data-act="people-scope" data-k="map" aria-pressed="${onMap}">${esc(t('Map view'))}</button></div></div>`;
+    h += list.map(({ s, p }, i) => `<div class="row click ${state.sel === s.id ? 'hot' : ''}" data-act="open-schleper" data-id="${esc(s.id)}"><div class="rank">${i + 1}</div>${avatar(s)}<div class="body"><div class="title">${esc(s.display_name)}</div><div class="mono">@${esc(s.handle)} · ${esc(city(s.home_city))}</div><div class="dim">${esc(plural(bagsOf(s.id).length, '{n} bag', '{n} bags'))} · ${esc(plural(schlepsOf(s.id).length, '{n} schlep', '{n} schleps'))}</div></div>${ptsCell(p)}</div>`).join('') || empty(zoomedIn() ? t('No schlepers are based in this area. Zoom out or pan around.') : t('No schlepers match.'));
   }
   $('#feed').innerHTML = h;
   state.feedSig = viewSig();
@@ -505,11 +513,30 @@ function viewSig() {
   const ids = state.tab === 'people' ? world.schlepers.filter((s) => inView(s.home_lat, s.home_lng)).map((s) => s.id) : (world.outposts || []).filter((o) => inView(o.lat, o.lng)).map((o) => o.id);
   return (zoomedIn() ? 'z' : 'w') + ids.join(',');
 }
-setInterval(() => { if (globe && (state.tab === 'people' || state.tab === 'outposts') && viewSig() !== state.feedSig) renderFeed(); }, 900);
+setInterval(() => { if (globe && ((state.tab === 'people' && state.peopleScope === 'map') || state.tab === 'outposts') && viewSig() !== state.feedSig) renderFeed(); }, 900);
 
+// The latest thing a schleper did, for the Following tab.
+function lastAction(sid) {
+  const ev = [], when = (...v) => v.find((x) => x) || '';
+  for (const b of world.bags) if (b.schleper_id === sid && !isPrivate(b)) ev.push({ when: when(b.created_at), icon: ICONS.storage, text: t('Added a bag: {name}', { name: bagName(b) }) });
+  for (const x of world.schleps) if (x.schleper_id === sid && !isPrivate(x)) ev.push({ when: when(x.created_at, x.start_date), icon: ICO('<path d="M3 17c4-8 14-8 18 0"/><circle cx="3" cy="17" r="1.6"/><circle cx="21" cy="17" r="1.6"/>'), text: t('Logged a schlep: {title}', { title: x.title || routeText(x) }) });
+  const mineSch = new Set(world.schleps.filter((x) => x.schleper_id === sid && !isPrivate(x)).map((x) => x.id));
+  for (const mo of world.moments || []) if (mineSch.has(mo.schlep_id)) ev.push({ when: when(mo.created_at, mo.date), icon: mo.kind === 'pin' ? (PINCAT[mo.category] || {}).icon || ICONS.fun : ICONS.fun,
+    text: mo.kind === 'pin' ? t('Dropped a pin: {place}', { place: mo.title || mo.place }) : mo.kind === 'pic' ? t('Added a picture') : mo.kind === 'note' ? t('Added a note') : t('Added a date') });
+  for (const r of world.repairs || []) if (r.schleper_id === sid) ev.push({ when: when(r.created_at, r.date), icon: ICONS.repair, text: t('Logged a repair: {title}', { title: r.title || t('Repair') }) });
+  for (const o of world.outposts || []) if (o.schleper_id === sid) ev.push({ when: when(o.created_at), icon: (KIND[o.kind] || KIND.shop).icon, text: t('Saved an outpost: {name}', { name: o.name }) });
+  return ev.sort((a, b) => String(b.when).localeCompare(String(a.when)))[0] || null;
+}
+// "3 days ago" in the reader's language.
+function ago(d) {
+  const ms = Date.parse(String(d).length === 10 ? d + 'T12:00:00' : d); if (!isFinite(ms)) return '';
+  const s = (ms - Date.now()) / 1000, rtf = new Intl.RelativeTimeFormat(langTag(), { numeric: 'auto' });
+  for (const [u, n] of [['year', 31536e3], ['month', 2592e3], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]) if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u);
+  return rtf.format(0, 'minute');
+}
 function followBtn(s) {
   const m = me();
-  if (s.sample || (m && m.id === s.id)) return '';
+  if (m && m.id === s.id) return '';
   const on = m && follows(m.id, s.id);
   return `<button class="small ${on ? 'on' : ''}" data-act="follow" data-id="${esc(s.id)}" aria-pressed="${!!on}">${esc(on ? t('Following') : t('Follow'))}</button>`;
 }
@@ -558,7 +585,7 @@ function renderDrawer() {
     el.hidden = false;
     el.innerHTML = `<div class="profile-head"><button class="ghost close" data-act="close-drawer" aria-label="${esc(t('Close'))}">✕</button><div class="mono">${esc(t('City'))}</div><h2>${ccFromPlace(c.label) ? flagImg(ccFromPlace(c.label)) + ' ' : ''}${esc(city(c.label))}</h2>
       <div class="statline"><div><b>${based.length}</b><span class="mono">${esc(t('based here'))}</span></div><div><b>${arriving.length}</b><span class="mono">${esc(t('schleps'))}</span></div><div><b>${outs.length}</b><span class="mono">${esc(t('outposts'))}</span></div><div><b>${(row ? row.pts : 0).toLocaleString(langTag())}</b><span class="mono">${esc(t('pts'))}</span></div></div></div>
-      <div class="section op-section"><h3><span>${esc(t('Outposts'))} ${opQ()}</span>${me() ? `<button class="small" data-act="add-outpost" data-lat="${c.lat}" data-lng="${c.lng}">+ ${esc(t('Outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts saved here yet. Know a good bag shop, repair place or luggage storage?'))}</div>`}</div>
+      <div class="section op-section"><h3><span>${esc(t('Outposts'))} ${opQ()}</span>${me() ? `<button class="small primary" data-act="add-outpost" data-lat="${c.lat}" data-lng="${c.lng}">+ ${esc(t('Add outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts saved here yet. Know a good bag shop, repair place or luggage storage?'))}</div>`}</div>
       ${arriving.length ? `<div class="section"><h3><span>${esc(t('Schleps here'))}</span></h3>${arriving.slice(0, 20).map((x) => { const p = S.get(x.schleper_id) || {}; return `<div class="row click" data-act="open-schlep" data-id="${esc(x.id)}"><div class="body"><div class="title">${tx('schlep', x.id, 'title', x.title, x.schleper_id)}</div><div class="dim">${esc(routeText(x))}</div><div class="mono">@${esc(p.handle)}</div></div></div>`; }).join('')}</div>` : ''}
       ${based.length ? `<div class="section"><h3><span>${esc(t('Based here'))}</span></h3>${based.map((x) => `<div class="row click" data-act="open-schleper" data-id="${esc(x.id)}">${avatar(x)}<div class="body"><div class="title">${esc(x.display_name)}</div><div class="mono">@${esc(x.handle)}</div><div class="dim">${tx('schleper', x.id, 'bio', x.bio, x.id)}</div></div></div>`).join('')}</div>` : ''}`;
     return;
@@ -570,7 +597,7 @@ function renderDrawer() {
     <div class="statline"><div><b>${bags.length}</b><span class="mono">${esc(t('bags'))}</span></div><div><b>${schleps.length}</b><span class="mono">${esc(t('schleps'))}</span></div><div><b>${fmtKm(total)}</b><span class="mono">km</span></div><div><b>${outpostsOf(s.id).length}</b><span class="mono">${esc(t('outposts'))}</span></div><div><b>${followers(s.id)}</b><span class="mono">${esc(t('followers'))}</span></div></div>
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">${followBtn(s)}${mine ? `<button class="small" data-act="edit-profile">${esc(t('Edit profile'))}</button>` : ''}<button class="small" data-act="fly-home" data-id="${esc(s.id)}">${esc(t('Zoom to home'))}</button></div></div>`;
 
-  h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
+  h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
   h += bags.length ? `<div class="trunk">${bags.map((b, bi) => {
     const m = M.get(b.model_id), twins = world.bags.filter((x) => x.model_id === b.model_id && x.schleper_id !== s.id).length;
     return `<div class="bag" data-bag="${esc(b.id)}">${bi < 6 ? `<span class="ring-dot" style="--rc:var(--ring-${bi + 1})" title="${esc(t('This bag’s ring around the home base'))}"></span>` : ''}<div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${mine && isPrivate(b) ? `<span class="lock" title="${esc(t('Private'))}">${LOCK}</span> ` : ''}${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
@@ -583,7 +610,7 @@ function renderDrawer() {
   }).join('')}</div>` : `<div class="dim">${esc(mine ? t('Your trunk is empty. Add the bag you travel with most.') : t('Nothing in this trunk yet.'))}</div>`;
   h += `</div>`;
 
-  h += `<div class="section"><h3><span>${esc(t('Schleps'))}</span>${mine ? `<button class="small" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button>` : ''}</h3>`;
+  h += `<div class="section"><h3><span>${esc(t('Schleps'))}</span>${mine ? `<button class="small primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button>` : ''}</h3>`;
   h += schleps.length ? schleps.map((x) => {
     const hot = state.hot === x.id, carried = (x.bag_ids || '').split(',').map((id) => G.get(id)).filter(Boolean);
     let d = '';
@@ -615,7 +642,7 @@ function renderDrawer() {
     }).join('')}</div>`;
   }
   const outs = outpostsOf(s.id).sort((a, b) => score('outpost', b.id) - score('outpost', a.id));
-  if (outs.length || mine) h += `<div class="section op-section"><h3><span>${esc(t('Outposts saved'))} ${opQ()}</span>${mine ? `<button class="small" data-act="add-outpost">+ ${esc(t('Outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts yet. Save a bag shop, repair place or luggage storage you rate.'))}</div>`}</div>`;
+  if (outs.length || mine) h += `<div class="section op-section"><h3><span>${esc(t('Outposts saved'))} ${opQ()}</span>${mine ? `<button class="small primary" data-act="add-outpost">+ ${esc(t('Add outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts yet. Save a bag shop, repair place or luggage storage you rate.'))}</div>`}</div>`;
   const kin = kindred(s.id);
   if (kin.length) h += `<div class="section"><h3><span>${esc(t('Kindred schlepers'))} <button type="button" class="qmark" data-act="kin-help" aria-expanded="false" aria-controls="kin-help" title="${esc(t('Why these schlepers?'))}">?</button></span></h3>
     <p class="kin-help" id="kin-help" hidden>${esc(t('Schlepers whose trunks look like this one. Carrying the exact same bag model counts most, then the same brand or a shared style tag. The tags under each name show what you have in common; tap one to see everyone who shares it.'))}</p>${kin.map(({ s: o, why }) => `<div class="row" style="padding:8px 0">${avatar(o)}<div class="body"><button class="ghost" style="padding:0;font-weight:500" data-act="open-schleper" data-id="${esc(o.id)}">${esc(o.display_name)}</button><div class="mono">@${esc(o.handle)} · ${esc(city(o.home_city))}</div><div class="chips" style="margin-top:4px">${why.slice(0, 4).map((w) => chip(w.t, w.v, w.label)).join('')}</div></div>${followBtn(o)}</div>`).join('')}</div>`;
@@ -1650,6 +1677,7 @@ document.addEventListener('click', async (e) => {
   switch (d.act) {
     case 'world': goWorld(); break;
     case 'tab': state.tab = d.tab; renderFeed(); break;
+    case 'people-scope': state.peopleScope = d.k; renderFeed(); break;
     case 'toggle-feed': document.body.classList.toggle('feed-open'); break;
     case 'theme': setTheme(state.theme === 'night' ? 'paper' : 'night'); break;
     case 'lang-menu': if ($('#lang-pop').hidden) openLangMenu(); else closeLangMenu(); break;
