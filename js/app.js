@@ -525,7 +525,7 @@ function renderFeed() {
   } else if (state.tab === 'outposts') {
     const list = (world.outposts || []).filter((o) => (!state.okind || o.kind === state.okind) && inView(o.lat, o.lng)).sort((a, b) => score('outpost', b.id) - score('outpost', a.id)).slice(0, 80);
     h += `<div class="okinds">${[['', '', t('All')], ...OUTPOST_KINDS.map((k) => [k, KIND[k].icon, t(KIND[k].label)])].map(([k, ic, l]) => `<button class="chip ${state.okind === k ? 'active' : ''}" data-act="okind" data-k="${k}">${ic}${esc(l)}</button>`).join('')}</div>`;
-    h += `<div class="op-section"><div class="scope-row"><div class="scope mono">${esc(zoomedIn() ? t('Outposts in view') : t('All outposts · zoom in to narrow'))} ${opQ()}</div>${me() ? `<button class="small primary ib" data-act="add-outpost">${ibx(ICONS.outpost, t('Add outpost'))}</button>` : ''}</div>${OP_HELP()}</div>`;
+    h += `<div class="op-section"><div class="scope-row"><div class="scope mono">${esc(zoomedIn() ? t('Outposts in view') : t('All outposts · zoom in to narrow'))} ${opQ()} · <a class="cm-link" href="map/">${esc(t('Community map'))} ↗</a></div>${me() ? `<button class="small primary ib" data-act="add-outpost">${ibx(ICONS.outpost, t('Add outpost'))}</button>` : ''}</div>${OP_HELP()}</div>`;
     h += list.map(outpostRow).join('') || empty(zoomedIn() ? t('No outposts saved in this area yet.') : t('No outposts saved yet.'));
   } else {
     const onMap = state.peopleScope === 'map';

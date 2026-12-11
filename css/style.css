@@ -680,3 +680,4 @@ button.ib .ib-ico { gap: 4px; font-size: 15px; }
 html.has-adds #drawer { top: calc(var(--top-h, 61px) + 54px); }
 html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 54px); }
 @media (max-width: 900px) { html.has-adds body.feed-open #feed { top: calc(var(--top-h, 104px) + 54px); } }
+.cm-link { color: var(--neon); text-decoration: none; white-space: nowrap; } .cm-link:hover { text-decoration: underline; }
