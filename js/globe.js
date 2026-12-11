@@ -173,7 +173,11 @@ export function createGlobe(canvas, opts = {}) {
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault(); anim = null; lastInput = performance.now();
-    k = clampK(k * Math.exp(-e.deltaY * 0.0016)); dirty = true; emitZoom();
+    // a sideways trackpad swipe spins the globe; up/down (and pinch, which arrives as ctrl+wheel) zooms
+    const side = !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (side) rot[0] -= (e.deltaX / k) / RAD;
+    else k = clampK(k * Math.exp(-e.deltaY * 0.0016));
+    dirty = true; emitZoom();
   }, { passive: false });
   canvas.addEventListener('dblclick', (e) => { const ll = projection.invert([e.offsetX, e.offsetY]); if (ll && isFinite(ll[0])) api.flyTo(ll, k * 2.2, 600); });
   new ResizeObserver(resize).observe(canvas);

@@ -607,3 +607,8 @@ html.booting #view-toggle { visibility: hidden; }
 .mb .mbi { position: relative; }
 #mx-space { position: relative; overflow: hidden; }
 .mx-cat { z-index: 150 !important; }
+/* global search: no box, just a line underneath */
+#top .search input, .search input { background: transparent !important; backdrop-filter: none; border: 0 !important; border-bottom: 1px solid var(--line) !important; border-radius: 0 !important; box-shadow: none !important; padding-left: 2px; }
+#top .search input:hover { border-bottom-color: var(--dim) !important; }
+#top .search input:focus { outline: none; border-bottom-color: var(--neon) !important; box-shadow: 0 1px 0 0 var(--neon) !important; }
+#modal { transform-origin: center; }

@@ -853,7 +853,39 @@ function openBagProfile(modelId) {
     <div class="btns"><button data-act="close-modal">${esc(t('Close'))}</button><button class="primary" data-act="bp-globe" data-id="${esc(m.id)}">${esc(t('Show who carries it on the globe'))}</button></div>
   </div>`;
   dlg.showModal();
+  zoomBagModal(true);
 }
+// The bag profile grows out of the bag you clicked, and shrinks back into it when it closes.
+const bagEl = () => mx.pick && $(`#mx-space .mb[data-k="${CSS.escape(mx.pick)}"] .mbi`);
+function zoomFrom(dlg, el) {
+  const a = el.getBoundingClientRect(), b = dlg.getBoundingClientRect();
+  if (!a.width || !b.width) return null;
+  const s = Math.max(0.04, Math.min(a.width / b.width, a.height / b.height));
+  return `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(${s})`;
+}
+function zoomBagModal(open) {
+  const dlg = $('#modal'), el = bagEl();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const from = el && !reduce ? zoomFrom(dlg, el) : null;
+  if (open) {
+    if (from) dlg.animate([{ transform: from, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (el) el.animate([{ transform: 'scale(1.22)' }, { transform: 'scale(1.6)', opacity: 0.3 }, { transform: 'scale(1.22)', opacity: 1 }], { duration: 340 });
+    return;
+  }
+  if (!dlg.open || dlg.dataset.closing) return;
+  if (!from) { dlg.close(); return; }
+  dlg.dataset.closing = '1';
+  const done = () => { delete dlg.dataset.closing; dlg.close(); if (el) el.animate([{ transform: 'scale(1.6)' }, { transform: 'scale(1.22)' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
+  dlg.animate([{ transform: 'none', opacity: 1 }, { transform: from, opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' }).finished.then(() => { done(); dlg.getAnimations().forEach((q) => q.cancel()); }, done);
+}
+const isBagProfile = () => !!$('#modal .bagprof');
+// Escape and clicks outside the box close the bag profile the same animated way.
+$('#modal').addEventListener('cancel', (e) => { if (isBagProfile()) { e.preventDefault(); zoomBagModal(false); } });
+$('#modal').addEventListener('click', (e) => {
+  if (e.target !== $('#modal') || !isBagProfile()) return;
+  const r = $('#modal').getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) zoomBagModal(false);
+});
 document.addEventListener('click', (e) => {
   if (!mx.open) return;
   const b = e.target.closest('[data-mx]');
@@ -880,6 +912,10 @@ document.addEventListener('pointermove', (e) => {
   if (mx.open) mx.hover = !!(e.target.closest && e.target.closest('#mx-space .mb:not(.back), #mx-space .mx-cat:not(.back)'));
 });
 document.addEventListener('pointerup', () => { mx.drag = null; });
+document.addEventListener('wheel', (e) => {
+  if (!mx.open || !e.target.closest('#mx-space')) return;
+  e.preventDefault(); mx.rot.lam -= e.deltaX * 0.004; mx.rot.phi = Math.max(-1.2, Math.min(1.2, mx.rot.phi + e.deltaY * 0.003));
+}, { passive: false });
 window.addEventListener('resize', () => { if (mx.open) renderMatrix(); });
 
 /* ---------------- navigation ---------------- */
@@ -1623,7 +1659,7 @@ document.addEventListener('click', async (e) => {
     case 'delete-repair': if (confirm(t('Delete this repair log?'))) act('deleteRepair', { id: d.id }, t('Repair deleted')); break;
     case 'add-schlep': openSchlepForm(); break;
     case 'add-moment': e.stopPropagation(); openMomentForm(d.id); break;
-    case 'close-modal': $('#modal').close(); break;
+    case 'close-modal': if (isBagProfile()) zoomBagModal(false); else $('#modal').close(); break;
     case 'close-drawer': state.sel = state.hot = state.city = null; render(); break;
     case 'open-schleper': document.body.classList.remove('feed-open'); select(d.id); break;
     case 'open-schlep': { const s = world.schleps.find((x) => x.id === d.id); document.body.classList.remove('feed-open'); if (s) select(s.schleper_id, s.id); break; }
