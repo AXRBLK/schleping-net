@@ -378,6 +378,7 @@ function fitSearch() {
   const top = $('#top'), q = $('#top .search'), acts = $('#actions'), brand = $('#top .brandbox');
   if (!top || !q || !acts) return;
   top.classList.remove('search-inline');
+  document.documentElement.style.setProperty('--top-h', (top.getBoundingClientRect().bottom | 0) + 'px');
   if (window.innerWidth < 1000) return;
   const vt = $('#view-toggle'), a = q.getBoundingClientRect(), c = brand.getBoundingClientRect();
   const b = { left: Math.min(acts.getBoundingClientRect().left, vt ? vt.getBoundingClientRect().left : Infinity) };
@@ -389,7 +390,7 @@ function renderTop() {
   applyScheme();
   const m = me(), a = [];
   a.push(`<button class="only-mobile" data-act="toggle-feed">${esc(t('Top'))}</button>`);
-  if (m) a.push(`<button class="primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button class="primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button><button data-act="my-trunk">${esc(t('My trunk'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
+  if (m) a.push(`<button data-act="my-trunk">${esc(t('My trunk'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else if (state.signedIn) a.push(`<button class="primary" data-act="edit-profile">${esc(t('Set your home base'))}</button><button class="ghost" data-act="sign-out" title="${esc(t('Sign out'))}" aria-label="${esc(t('Sign out'))}">⏻</button>`);
   else a.push(`<button class="primary" data-act="sign-in">${esc(LOCAL ? t('Try it as a schleper') : t('Sign in'))}</button>`);
   const toLight = state.theme === 'night', themeLabel = toLight ? t('Switch to light mode') : t('Switch to dark mode');
@@ -397,6 +398,11 @@ function renderTop() {
   $('#theme-slot').innerHTML = `<button class="icon-btn" data-act="theme" title="${esc(themeLabel)}" aria-label="${esc(themeLabel)}">${toLight ? ICONS.sun : ICONS.moon}</button>`;
   if (cfg().translation) a.push(langButton());
   $('#actions').innerHTML = a.join('');
+  // Log schlep and Add bag sit on their own row, right under the language button.
+  let qa = $('#quick-adds');
+  if (!qa) { qa = document.createElement('div'); qa.id = 'quick-adds'; document.body.appendChild(qa); }
+  qa.innerHTML = m ? `<button class="primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button class="primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : '';
+  document.documentElement.classList.toggle('has-adds', !!m);
   requestAnimationFrame(fitSearch);
   renderViewToggle();
   $('#q').placeholder = t('Find a schleper, brand, bag, tag or city');
