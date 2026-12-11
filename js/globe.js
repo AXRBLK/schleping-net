@@ -26,7 +26,7 @@ export function createGlobe(canvas, opts = {}) {
   const fine = d3.geoGraticule().step([5, 5])();
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  let W = 0, H = 0, dpr = 1, baseK = 200, k = 200, rot = [20, -18];
+  let W = 0, H = 0, CY = 0, dpr = 1, baseK = 200, k = 200, rot = [20, -18];
   let land = null, points = [], arcs = [], hoverId = null, theme = {};
   let dirty = true, lastInput = 0, anim = null, arcT0 = performance.now(), running = true;
   const maxZoom = () => (opts.maxZoom ? opts.maxZoom() : 7.5);
@@ -43,7 +43,10 @@ export function createGlobe(canvas, opts = {}) {
     const first = W === 0;
     W = r.width; H = r.height;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    const nb = Math.min(W, H) * 0.42;
+    // centre the globe in the space under the header, so it doesn't crowd the search bar
+    const top = Math.max(0, Math.min(H * 0.25, opts.topInset ? opts.topInset() : 0));
+    CY = top + (H - top) / 2;
+    const nb = Math.min(W, H - top) * 0.44;
     k = first ? nb : (k / baseK) * nb;
     baseK = nb; dirty = true;
   }
@@ -54,7 +57,7 @@ export function createGlobe(canvas, opts = {}) {
 
   function draw(now) {
     const zoomRatio = k / baseK;
-    projection.translate([W / 2, H / 2]).scale(k).rotate([rot[0], rot[1], 0]);
+    projection.translate([W / 2, CY]).scale(k).rotate([rot[0], rot[1], 0]);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -203,14 +206,14 @@ export function createGlobe(canvas, opts = {}) {
     // Page coordinates of a [lng, lat] point, or null if it's on the far side of the globe.
     project(lngLat) {
       if (!visible(lngLat[0], lngLat[1])) return null;
-      projection.translate([W / 2, H / 2]).scale(k).rotate([rot[0], rot[1], 0]);
+      projection.translate([W / 2, CY]).scale(k).rotate([rot[0], rot[1], 0]);
       const xy = projection(lngLat), r = canvas.getBoundingClientRect();
       return xy ? [r.left + xy[0], r.top + xy[1]] : null;
     },
     // Is [lng, lat] on the visible face of the globe and inside the canvas?
     inView(lngLat) {
       if (!visible(lngLat[0], lngLat[1])) return false;
-      projection.translate([W / 2, H / 2]).scale(k).rotate([rot[0], rot[1], 0]);
+      projection.translate([W / 2, CY]).scale(k).rotate([rot[0], rot[1], 0]);
       const xy = projection(lngLat); return !!xy && xy[0] >= 0 && xy[1] >= 0 && xy[0] <= W && xy[1] <= H;
     },
     get baseScale() { return baseK; },

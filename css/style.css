@@ -580,13 +580,13 @@ html.booting #stats, html.booting #legend { visibility: hidden; }
 .bp-stats > div { min-width: 0; }
 .mx-bridge { opacity: .2; }
 /* Globe / Matrix switch under the sign-in button */
-#view-toggle { position: fixed; z-index: 45; right: 16px; top: calc(var(--top-h, 64px) + 8px); display: flex; background: var(--panel); backdrop-filter: blur(8px); }
+#view-toggle { margin-left: auto; display: flex; flex: none; background: var(--panel); backdrop-filter: blur(8px); }
+#view-toggle + #actions { margin-left: 0; }
 #view-toggle button { display: inline-flex; align-items: center; gap: 6px; font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 7px 12px; }
 #view-toggle .ico { width: 14px; height: 14px; }
 html.booting #view-toggle { visibility: hidden; }
 /* the matrix now sits below the header, so the header and the switch stay in reach */
 #matrix { top: var(--top-h, 64px) !important; }
-.mx-top { padding-right: 190px; }
 /* obvious close button */
 .mx-close { width: 40px; height: 40px; border-radius: 50% !important; background: var(--neon) !important; color: var(--neon-ink) !important; border: 0 !important; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px color-mix(in srgb, var(--neon) 25%, transparent); }
 .mx-close:hover { filter: brightness(1.1); transform: scale(1.06); }
@@ -612,3 +612,28 @@ html.booting #view-toggle { visibility: hidden; }
 #top .search input:hover { border-bottom-color: var(--dim) !important; }
 #top .search input:focus { outline: none; border-bottom-color: var(--neon) !important; box-shadow: 0 1px 0 0 var(--neon) !important; }
 #modal { transform-origin: center; }
+/* matrix header: title left, size switch centred; Globe/Matrix toggle lines up with that row */
+.mx-top { position: relative; min-height: 76px; display: flex; align-items: center; padding-right: 24px; }
+.mx-top .mx-size { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+@media (max-width: 600px) { #view-toggle span { display: none; } #view-toggle button { padding: 9px 11px; } #view-toggle { order: 2; } #actions { order: 2; } #top .search { order: 3; } }
+/* entry forms: a coloured ✕ in the corner, same as Cancel */
+#modal { position: fixed; }
+#modal > form { position: relative; }
+.form-x { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; padding: 0 !important; border-radius: 50% !important; border: 0 !important; background: var(--neon) !important; color: var(--neon-ink, #000) !important; font-size: 16px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; z-index: 2; box-shadow: 0 0 0 4px color-mix(in srgb, var(--neon) 22%, transparent); cursor: pointer; }
+.form-x:hover { filter: brightness(1.1); transform: scale(1.06); }
+#modal > form > h2:first-of-type { padding-right: 44px; }
+/* bags carried: picture tiles */
+.bag-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.bag-pick { position: relative; display: grid; gap: 6px; padding: 10px 8px 8px; border: 1px solid var(--line); cursor: pointer; text-align: center; transition: border-color .15s, background .15s, transform .15s; }
+.bag-pick:hover { border-color: var(--dim); transform: translateY(-2px); }
+.bag-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.bag-pick .bp-img { height: 78px; display: flex; align-items: center; justify-content: center; }
+.bag-pick .bp-img img { max-width: 100%; max-height: 78px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); transition: transform .2s; }
+.bag-pick .bp-img svg, .bag-pick .bp-img .tinted svg { width: 52px; height: 52px; }
+.bag-pick .bp-name { font: 10px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bag-pick .bp-check { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--neon); color: var(--neon-ink, #000); font-size: 12px; display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.5); transition: opacity .15s, transform .15s; }
+.bag-pick:has(input:checked) { border-color: var(--neon); background: color-mix(in srgb, var(--neon) 10%, transparent); }
+.bag-pick:has(input:checked) .bp-name { color: var(--ink); }
+.bag-pick:has(input:checked) .bp-check { opacity: 1; transform: scale(1); }
+.bag-pick:has(input:checked) .bp-img img { transform: scale(1.08); }
+.bag-pick:has(input:focus-visible) { outline: 2px solid var(--neon); outline-offset: 2px; }

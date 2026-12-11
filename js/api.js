@@ -247,17 +247,21 @@ function demoCall(action, p) {
       m.style_tags = cleanTags([m.style_tags, p.tag].join(','));
       break;
     }
-    case 'addSchlep': {
+    case 'addSchlep': case 'updateSchlep': {
       const num = (v) => v !== '' && v != null && isFinite(v);
+      const old = action === 'updateSchlep' ? db.schleps.find((x) => x.id === p.id && x.schleper_id === demoMe) : null;
+      if (action === 'updateSchlep' && !old) return fail('You can only edit your own schleps');
       if (!num(p.origin_lat) || !num(p.origin_lng) || !str(p.origin_city, 80)) return fail('Pick where the schlep starts');
       const route = routeStops(p);
       if (route.error) return fail(route.error);
       const dests = route.stops.filter((x) => !x.return), last = dests[dests.length - 1];
       const mine = new Set(db.bags.filter((b) => b.schleper_id === demoMe).map((b) => b.id));
-      const schId = uid('sch');
+      const schId = old ? old.id : uid('sch');
+      const at = old ? db.schleps.indexOf(old) : -1;
       db.schleps.push({ id: schId, schleper_id: demoMe, title: str(p.title, 80) || `${p.origin_city} to ${last.label}`, origin_city: str(p.origin_city, 80), origin_lat: Number(p.origin_lat), origin_lng: Number(p.origin_lng),
-        dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: today(),
+        dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng, start_date: str(p.start_date, 10), end_date: str(p.end_date, 10), bag_ids: String(p.bag_ids || '').split(',').filter((id) => mine.has(id)).join(','), notes: str(p.notes, 500), created_at: old ? old.created_at : today(),
         stops: route.stops.length > 1 ? JSON.stringify(route.stops) : '', private: p.private ? 'TRUE' : '' });
+      if (old) db.schleps.splice(at, 1, db.schleps.pop()); // an edit keeps its place
       (Array.isArray(p.pins) ? p.pins : []).slice(0, 12).forEach((x) => {
         if (!x || !isFinite(x.lat) || !isFinite(x.lng) || x.lat === '' || !PIN_CATEGORIES.includes(x.category)) return;
         db.moments.push({ id: uid('mo'), schlep_id: schId, kind: 'pin', category: x.category, title: str(x.name || x.place, 80), note: str(x.note, 500), date: str(x.date, 10), place: str(x.place, 80), lat: Number(x.lat), lng: Number(x.lng), image_url: '', created_at: today(), proof: '', proof_cc: '', pin_cc: /^[A-Z]{2}$/.test(x.cc || '') ? x.cc : '' });

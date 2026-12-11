@@ -379,7 +379,8 @@ function fitSearch() {
   if (!top || !q || !acts) return;
   top.classList.remove('search-inline');
   if (window.innerWidth < 1000) return;
-  const a = q.getBoundingClientRect(), b = acts.getBoundingClientRect(), c = brand.getBoundingClientRect();
+  const vt = $('#view-toggle'), a = q.getBoundingClientRect(), c = brand.getBoundingClientRect();
+  const b = { left: Math.min(acts.getBoundingClientRect().left, vt ? vt.getBoundingClientRect().left : Infinity) };
   if (a.right + 12 > b.left || a.left - 12 < c.right) top.classList.add('search-inline');
 }
 window.addEventListener('resize', () => fitSearch());
@@ -595,7 +596,7 @@ function renderDrawer() {
         : `<li><span>${esc(city(p.label))}</span><span class="mono">${esc([fmtD(p.start), fmtD(p.end)].filter(Boolean).join(' – '))}</span></li>`).join('')}</ol>` : '';
       d = `${itinerary}${x.notes ? `<p>${tx('schlep', x.id, 'notes', x.notes, s.id)}</p>` : ''}${carried.length ? `<div class="chips" style="margin:6px 0">${carried.map((b) => `<span class="chip">${esc(bagName(b))}</span>`).join('')}</div>` : ''}
         ${ms.length ? `<ul class="moments">${ms.map((m) => `<li><div class="mono">${esc(kind[m.kind] || m.kind)}${m.date ? ' · ' + esc(m.date) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div>${m.kind === 'pin' && PINCAT[m.category] ? `<span class="kind-tag">${PINCAT[m.category].icon} ${esc(t(PINCAT[m.category].label))}</span> ` : ''}${m.kind === 'pin' ? (isVerified(m) ? `<span class="vbadge" title="${esc(t('Proven on the spot by {how}', { how: m.proof === 'photo' ? t('photo GPS') : t('phone location') }))}">${STAMP}${esc(t('Verified in {country}', { country: countryName(m.pin_cc) }))} · +${pinPts(m)}</span>` : `<span class="pbadge">+${pinPts(m)} ${esc(t('pts'))}</span>`) : ''}${m.title ? `<b>${tx('moment', m.id, 'title', m.title, s.id)}</b>` : ''}${m.note ? `<div>${tx('moment', m.id, 'note', m.note, s.id)}</div>` : ''}${safeImg(m.image_url) ? `<img src="${esc(safeImg(m.image_url))}" alt="${esc(m.title || t('Schlep photo'))}" loading="lazy" referrerpolicy="no-referrer">` : ''}</li>`).join('')}</ul>` : ''}
-        ${mine ? `<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${privToggle('schlep', x)}<button class="small" data-act="add-moment" data-id="${esc(x.id)}">+ ${esc(t('Note, pic, pin or date'))}</button><button class="small" data-act="delete-schlep" data-id="${esc(x.id)}">${esc(t('Delete'))}</button></div>` : ''}`;
+        ${mine ? `<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${privToggle('schlep', x)}<button class="small" data-act="add-moment" data-id="${esc(x.id)}">+ ${esc(t('Note, pic, pin or date'))}</button><button class="small" data-act="edit-schlep" data-id="${esc(x.id)}">${esc(t('Edit'))}</button><button class="small" data-act="delete-schlep" data-id="${esc(x.id)}">${esc(t('Delete'))}</button></div>` : ''}`;
     }
     return `<div class="schlep ${hot ? 'hot' : ''}" data-act="hot-schlep" data-id="${esc(x.id)}">${voteHtml('schlep', x.id)}<div class="body" style="flex:1;min-width:0"><div class="title">${mine && isPrivate(x) ? `<span class="lock" title="${esc(t('Private'))}">${LOCK}</span> ` : ''}${tx('schlep', x.id, 'title', x.title, s.id)}</div><div class="dim">${esc(routeText(x))} · ${fmtKm(km(x))} km</div><div class="mono">${esc(fmtDates(x))}</div>${d}</div></div>`;
   }).join('') : `<div class="dim">${esc(mine ? t('No schleps yet. Log one and watch the line draw.') : t('No schleps logged yet.'))}</div>`;
@@ -655,9 +656,8 @@ const tintOf = (c) => (c ? SHOW_HEX[c] || COLOR_HEX[c] : 'var(--ink)');
 // Globe / Matrix switch, just under the sign-in button.
 function renderViewToggle() {
   const el = $('#view-toggle'); if (!el) return;
-  if (el.parentElement !== document.body) document.body.appendChild(el); // out of the header's stacking context, above the matrix
   const globeIco = ICO('<circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.6" ry="8.5"/><path d="M3.5 12h17"/>');
-  el.innerHTML = `<button class="${mx.open ? '' : 'on'}" data-act="view-globe" aria-pressed="${!mx.open}">${globeIco}${esc(t('Globe'))}</button><button class="${mx.open ? 'on' : ''}" data-act="open-matrix" aria-pressed="${mx.open}">${ICONS.matrix}${esc(t('Matrix'))}</button>`;
+  el.innerHTML = `<button class="${mx.open ? '' : 'on'}" data-act="view-globe" aria-pressed="${!mx.open}" aria-label="${esc(t('Globe'))}">${globeIco}<span>${esc(t('Globe'))}</span></button><button class="${mx.open ? 'on' : ''}" data-act="open-matrix" aria-pressed="${mx.open}" aria-label="${esc(t('Matrix'))}">${ICONS.matrix}<span>${esc(t('Matrix'))}</span></button>`;
 }
 function openMatrix() {
   mx.open = true; mx.pick = null;
@@ -679,7 +679,7 @@ function renderMatrix() {
   const space = $('#mx-space');
   el.innerHTML = `<div class="mx-top"><div><div class="mono dim">${esc(t('Bag matrix'))}</div><h2>${esc(t('A world of bags'))}</h2></div>
       <div class="seg mx-size" role="group" aria-label="${esc(t('Bubble size'))}"><span class="mono dim">${esc(t('Size'))}</span>${sizeBtn('count', t('Carried by'))}${sizeBtn('km', t('Km'))}${sizeBtn('score', t('Score'))}</div>
-      <button class="mx-close" data-mx="close" aria-label="${esc(t('Close'))}" title="${esc(t('Back to the globe'))}">✕</button></div>
+      </div>
     <div class="mx-filters">
       <div class="dlabel">${esc(t('Category'))}</div><div class="chips">${catsAll.map((c) => `<button class="chip ${mx.cats.has(c) ? 'active' : ''}" data-mx="cats" data-k="${esc(c)}" aria-pressed="${mx.cats.has(c)}" style="--cc:${catColor(c)}"><i class="catdot"></i>${esc(catName(c))}</button>`).join('')}</div>
       <div class="dlabel">${esc(t('Capacity'))}</div><div class="chips">${CAP_RANGES.map(([k, l]) => fchip('caps', k, l)).join('')}</div>
@@ -879,6 +879,12 @@ function zoomBagModal(open) {
   dlg.animate([{ transform: 'none', opacity: 1 }, { transform: from, opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' }).finished.then(() => { done(); dlg.getAnimations().forEach((q) => q.cancel()); }, done);
 }
 const isBagProfile = () => !!$('#modal .bagprof');
+// once the profile is gone, nothing is picked: no lingering label on the bag
+$('#modal').addEventListener('close', () => {
+  if (mx.pick) { mx.pick = null; showPick(); mx.hover = false; }
+  // the browser hands focus back to the bag button, which would keep its label showing
+  setTimeout(() => { const a = document.activeElement; if (a && a.closest && a.closest('#mx-space .mb')) a.blur(); });
+});
 // Escape and clicks outside the box close the bag profile the same animated way.
 $('#modal').addEventListener('cancel', (e) => { if (isBagProfile()) { e.preventDefault(); zoomBagModal(false); } });
 $('#modal').addEventListener('click', (e) => {
@@ -999,7 +1005,7 @@ async function signOut() {
 /* ---------------- forms ---------------- */
 function openForm(html, onSubmit) {
   const dlg = $('#modal');
-  dlg.innerHTML = `<form novalidate>${html}<div class="err" role="alert"></div><div class="btns"><button type="button" data-act="close-modal">${esc(t('Cancel'))}</button><button class="primary" type="submit">${esc(t('Save'))}</button></div></form>`;
+  dlg.innerHTML = `<form novalidate><button type="button" class="form-x" data-act="close-modal" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">✕</button>${html}<div class="err" role="alert"></div><div class="btns"><button type="button" data-act="close-modal">${esc(t('Cancel'))}</button><button class="primary" type="submit">${esc(t('Save'))}</button></div></form>`;
   { const f0 = dlg.querySelector('form'), v = f0.querySelector('.vis-field'); if (v) wireVisibility(f0, v.dataset.what); }
   const form = $('form', dlg), err = $('.err', dlg);
   form.addEventListener('submit', async (e) => {
@@ -1373,10 +1379,13 @@ function openEditBagForm(bagId) {
   const details = detailsField($('#details-field', form), { color: bag.color, material: bag.material || mdl.material, capacity_l: bag.capacity_l || mdl.capacity_l });
 }
 
-function openSchlepForm() {
+function openSchlepForm(editId) {
   if (!needMe()) return;
   const m = me(), bags = bagsOf(m.id), home = { label: m.home_city, lat: m.home_lat, lng: m.home_lng };
-  const form = openForm(`<h2>${esc(t('Log a schlep'))}</h2>
+  const ed = editId ? world.schleps.find((x) => x.id === editId && x.schleper_id === m.id) : null;
+  const edStops = ed ? stopsOf(ed) : [], edDests = edStops.filter((x) => !x.return), edRet = edStops.find((x) => x.return);
+  const edBags = new Set(ed ? String(ed.bag_ids || '').split(',').filter(Boolean) : []);
+  const form = openForm(`<h2>${esc(ed ? t('Edit schlep') : t('Log a schlep'))}</h2>
     <label class="date-only">${esc(t('Start'))}<input type="date" name="start"></label>
     <label>${esc(t('From'))}<div id="from-pick"></div></label>
     <div class="route">
@@ -1389,7 +1398,7 @@ function openSchlepForm() {
       <div class="stop-row return-row"><div class="stop-pick" id="return-pick"></div><input type="date" name="end" class="mini-date" aria-label="${esc(t('Return date'))}"></div>
       <div class="hint">${esc(t('Assumes you head home. Change the city if the trip ends somewhere else, or clear it for a one-way trip.'))}</div>
     </div>
-    ${bags.length ? `<label>${esc(t('Bags carried'))}</label><div class="checks">${bags.map((b) => `<label><input type="checkbox" name="bag" value="${esc(b.id)}"> ${esc(bagName(b))}</label>`).join('')}</div>` : `<p class="note">${esc(t('Add a bag to your trunk first if you want to tag what you carried.'))}</p>`}
+    ${bags.length ? `<label>${esc(t('Bags carried'))}</label><div class="bag-picks">${bags.map((b) => `<label class="bag-pick" title="${esc(bagName(b))}"><input type="checkbox" name="bag" value="${esc(b.id)}"${edBags.has(b.id) ? ' checked' : ''}><span class="bp-img">${bagPic(b)}</span><span class="bp-name">${esc(bagName(b))}</span><span class="bp-check" aria-hidden="true">✓</span></label>`).join('')}</div>` : `<p class="note">${esc(t('Add a bag to your trunk first if you want to tag what you carried.'))}</p>`}
     <div class="trip-pins">
       <div class="route-label">${esc(t('Pins along the way'))}</div>
       <div class="hint">${esc(t('Places worth remembering. Stores also go on the map as outposts.'))}</div>
@@ -1397,7 +1406,7 @@ function openSchlepForm() {
       <div class="pin-adds">${PIN_CATEGORIES.map((c) => `<button type="button" class="chip" data-addpin="${c}">+ ${PINCAT[c].icon} ${esc(t(PINCAT[c].label))}</button>`).join('')}</div>
     </div>
     <label>${esc(t('Notes'))}<textarea name="notes" maxlength="500"></textarea></label>
-    ${visibilityField(false, 'schlep')}
+    ${visibilityField(!!(ed && isPrivate(ed)), 'schlep')}
     <label class="auto-title">${esc(t('Title'))}<input name="title" maxlength="80" placeholder="SFO → LIS · 1 BAG"><span class="hint">${esc(t('Made from the airports on your route and the bags you carried. Type over it to name it yourself.'))}</span></label>`,
   async (f) => {
     const a = from.value;
@@ -1413,18 +1422,23 @@ function openSchlepForm() {
     const tripPins = pins.filter((x) => x.picker.value).map((x) => { const v = x.picker.value, near = [...route].sort((p1, p2) => nearKm(p1, v) - nearKm(p2, v))[0];
       return { category: x.cat, name: v.name || String(v.label).split(' · ')[0], place: v.label, address: String(v.label).split(' · ')[1] || '', lat: v.lat, lng: v.lng, cc: v.cc || '', city: near ? near.label : '', note: x.note.value, date: near ? near.start : '' }; });
     clearInterval(titleTimer);
-    await call('addSchlep', { pins: tripPins, title: f.title.value || autoTitle(), origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng,
+    await call(ed ? 'updateSchlep' : 'addSchlep', { id: ed ? ed.id : undefined, pins: tripPins, title: f.title.value || autoTitle(), origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng,
       stops: route, return: r ? { label: r.label, lat: r.lat, lng: r.lng } : null,
       start_date: f.start.value, end_date: f.end.value, bag_ids: [...f.querySelectorAll('[name=bag]:checked')].map((x) => x.value).join(','), notes: f.notes.value, private: !!f.private.value });
-    const made = world.schleps.find((s) => !before.has(s.id));
-    select(world.me, made ? made.id : null); toast(t('Schlep logged'));
+    const made = ed || world.schleps.find((s) => !before.has(s.id));
+    select(world.me, made ? made.id : null); toast(ed ? t('Schlep updated') : t('Schlep logged'));
   });
+  if (ed) {
+    form.start.value = ed.start_date || ''; form.end.value = ed.end_date || ''; form.notes.value = ed.notes || '';
+    if (form.title) form.title.value = ed.title || '';
+  }
 
   // Return defaults to where the trip started (home) and follows From until it's edited.
   let returnTouched = false;
   const ret = cityPicker($('#return-pick', form), home, () => { returnTouched = true; });
   $('#return-pick', form).addEventListener('edited', () => { returnTouched = true; });
-  const from = cityPicker($('#from-pick', form), home, (c) => { if (!returnTouched) ret.setValue(c); });
+  const from = cityPicker($('#from-pick', form), ed ? { label: ed.origin_city, lat: +ed.origin_lat, lng: +ed.origin_lng } : home, (c) => { if (!returnTouched) ret.setValue(c); });
+  if (ed) { returnTouched = true; ret.setValue(edRet ? { label: edRet.label, lat: edRet.lat, lng: edRet.lng } : null); }
 
   // Destinations. Single city: just "To". Multi-city: each row has its arrival date, a + to
   // add a stop right below it, and a remove button. An arrival ends the stop before it.
@@ -1456,6 +1470,14 @@ function openSchlepForm() {
   };
   const first = makeRow(0);
   stops.push(first); box.appendChild(first.row);
+  if (ed) {
+    const list = edDests.length ? edDests : [{ label: ed.dest_city, lat: +ed.dest_lat, lng: +ed.dest_lng, start: ed.start_date }];
+    list.forEach((x, i) => {
+      const e = i === 0 ? first : makeRow(i);
+      if (i) { stops.push(e); box.appendChild(e.row); }
+      e.picker.setValue({ label: x.label, lat: +x.lat, lng: +x.lng }); e.date.value = x.start || '';
+    });
+  }
   form.start.addEventListener('change', () => { if (!first.date.value || first.date.value < form.start.value) first.date.value = form.start.value; syncDates(); });
   form.end.addEventListener('change', syncDates);
   syncDates();
@@ -1474,7 +1496,7 @@ function openSchlepForm() {
   }));
 
   // Title: airport codes along the route plus the bag count, until the schleper types their own.
-  let titleTouched = false;
+  let titleTouched = !!(ed && ed.title);
   const autoTitle = () => {
     const pts = [from.value, ...stops.map((x) => x.picker.value), ret.value].filter(Boolean);
     const codes = pts.map((c) => airportCode(c.label, c.lat, c.lng)).filter((c, i, a) => i === 0 || c !== a[i - 1]);
@@ -1671,6 +1693,7 @@ document.addEventListener('click', async (e) => {
     case 'vote': e.stopPropagation(); if (needMe()) act('vote', { target_type: d.type, target_id: d.id, value: +d.v }); break;
     case 'follow': e.stopPropagation(); if (needMe()) act('follow', { followee_id: d.id }); break;
     case 'delete-bag': if (confirm(t('Remove this bag from your trunk?'))) act('deleteBag', { id: d.id }, t('Bag removed')); break;
+    case 'edit-schlep': e.stopPropagation(); openSchlepForm(d.id); break;
     case 'delete-schlep': e.stopPropagation(); if (confirm(t('Delete this schlep and everything attached to it?'))) { state.hot = null; act('deleteSchlep', { id: d.id }, t('Schlep deleted')); } break;
     case 'tag-model': { const x = prompt(t('Add a style tag for everyone who carries this model (for example: ultralight, heritage, techwear)')); if (x && x.trim()) act('tagModel', { model_id: d.id, tag: x }, t('Tag added')); break; }
     case 'zoom-in': state.flat ? mapApi.zoomBy(1) : globe.zoomBy(1.8); break;
@@ -1739,6 +1762,7 @@ async function boot() {
   setUiLang(savedLang() || fromBrowser(navigator.language));
   onTranslated(() => { if (globe) render(); });
   globe = createGlobe($('#globe'), {
+    topInset: () => { const tb = $('#top'), c = $('#globe'); return tb && c ? tb.getBoundingClientRect().bottom - c.getBoundingClientRect().top : 0; },
     onPick, autoRotate: () => !state.sel && !state.filter && !state.city && !$('#modal').open,
     maxZoom: () => (mapApi ? ENTER_FLAT + 0.4 : 8),
     onZoom: (z, c) => { if (mapApi && !state.flat && z >= ENTER_FLAT) enterFlat(c, z); },

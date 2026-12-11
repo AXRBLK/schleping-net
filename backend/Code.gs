@@ -375,6 +375,23 @@ function handle_(req) {
         addTripPins_(me, schId, p.pins);
         break;
       }
+      case 'updateSchlep': {
+        const s = rows_('Schleps').filter(function (x) { return x.id === p.id && x.schleper_id === me.id; })[0];
+        if (!s) return fail('You can only edit your own schleps');
+        if (!geo_(p.origin_lat, p.origin_lng) || !str_(p.origin_city, 80)) return fail('Pick where the schlep starts');
+        const route = stops_(p);
+        if (route.error) return fail(route.error);
+        const dests = route.stops.filter(function (x) { return !x.return; }), last = dests[dests.length - 1];
+        const mine = {}; rows_('Bags').forEach(function (b) { if (b.schleper_id === me.id) mine[b.id] = 1; });
+        s.title = str_(p.title, 80) || (str_(p.origin_city, 80) + ' to ' + last.label);
+        s.origin_city = str_(p.origin_city, 80); s.origin_lat = Number(p.origin_lat); s.origin_lng = Number(p.origin_lng);
+        s.dest_city = last.label; s.dest_lat = last.lat; s.dest_lng = last.lng; s.start_date = date_(p.start_date); s.end_date = date_(p.end_date);
+        s.bag_ids = String(p.bag_ids || '').split(',').filter(function (id) { return mine[id]; }).join(','); s.notes = str_(p.notes, 500);
+        s.stops = route.stops.length > 1 ? JSON.stringify(route.stops) : ''; s.private = p.private ? 'TRUE' : '';
+        update_('Schleps', s);
+        addTripPins_(me, s.id, p.pins);
+        break;
+      }
       case 'setPrivate': {
         const table = p.kind === 'bag' ? 'Bags' : p.kind === 'schlep' ? 'Schleps' : '';
         if (!table) return fail('Unknown item');
