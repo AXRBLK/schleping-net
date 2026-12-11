@@ -142,10 +142,12 @@ const nearKm = (a, b) => d3.geoDistance([+a.lng, +a.lat], [+b.lng, +b.lat]) * 63
 // Line icons (inherit the text colour), used instead of emoji so they match every scheme.
 const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
+  // bag: a duffel (round 1 C)
+  bag: ICO('<rect x="2.5" y="10" width="19" height="9.5" rx="4.75"/><path d="M8 10c0-3.6 8-3.6 8 0"/><path d="M7 14.75h10"/>'),
   // outpost: a tower with a beacon (glyph set, round 4 D)
   outpost: ICO('<path d="M12 21V3"/><path d="M6.5 6.5h11M8.5 11h7M10.5 15.5h3"/><circle cx="12" cy="3" r="1.5" fill="currentColor" stroke="none"/>'),
   // schlep: a spiral that heads out from home (glyph set, round 4 C)
-  schlep: ICO('<path d="M10.5 12a1.5 1.5 0 1 1 3 0 3 3 0 1 1-6 0 4.5 4.5 0 1 1 9 0H20"/><circle cx="21.2" cy="12" r="1.5" fill="currentColor" stroke="none"/>'),
+  schlep: ICO('<path d="M10.35 12a1.95 1.95 0 1 1 3.9 0 3.9 3.9 0 1 1-7.8 0 5.85 5.85 0 1 1 11.7 0H20.3"/><circle cx="21.7" cy="12" r="1.5" fill="currentColor" stroke="none"/>'),
   shop: ICO('<path d="M4.5 8.5h15l-1.2 11.1a1.6 1.6 0 0 1-1.6 1.4H7.3a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 11V7.2a3.5 3.5 0 0 1 7 0V11"/>'),
   repair: ICO('<rect x="4" y="3.5" width="10" height="2.5" rx="1"/><rect x="4" y="18" width="10" height="2.5" rx="1"/><path d="M6 6v12M12 6v12M6 10l6-2M6 14l6-2M6 17.5l6-2"/><ellipse cx="19" cy="5.2" rx=".9" ry="1.6"/><path d="M19 7.6V19l-.6 1.8"/><path d="M12 8c2.6-.4 4.4-1.6 5.6-3"/>'),
   storage: ICO('<rect x="4" y="7.5" width="16" height="12" rx="2"/><path d="M9.5 7.5V5.2a.7.7 0 0 1 .7-.7h3.6a.7.7 0 0 1 .7.7v2.3"/><path d="M8 7.5v12M16 7.5v12"/><path d="M7 21v-1.5M17 21v-1.5"/>'),
@@ -158,6 +160,8 @@ const ICONS = {
   matrix: ICO('<circle cx="7" cy="8" r="3"/><circle cx="16.5" cy="6.5" r="2"/><circle cx="15" cy="15" r="4.5"/><circle cx="6.5" cy="17" r="2.5"/>'),
   help: ICO('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.8-.9 1.4v.4"/><path d="M12 17h.01"/>'),
 };
+// Add buttons show + and the icon; the label slides out on hover or focus (and is always there for screen readers).
+const ibx = (icon, label) => `<span class="ib-ico" aria-hidden="true">+${icon}</span><span class="ib-txt">${esc(label)}</span>`;
 const KIND = { shop: { label: 'Bag & gear shop', icon: ICONS.shop }, repair: { label: 'Repair shop', icon: ICONS.repair }, storage: { label: 'Luggage storage', icon: ICONS.storage } };
 const PINCAT = { restaurant: { label: 'Restaurant', icon: ICONS.restaurant }, cafe: { label: 'Café', icon: ICONS.cafe }, fun: { label: 'Fun', icon: ICONS.fun }, store: { label: 'Store', icon: ICONS.store } };
 function nearestCity(lat, lng) { let best = null, bd = Infinity; for (const c of CITIES) { const d = (c.lat - lat) ** 2 + ((c.lng - lng) * Math.cos((lat * Math.PI) / 180)) ** 2; if (d < bd) { bd = d; best = c; } } return best; }
@@ -405,7 +409,7 @@ function renderTop() {
   // Log schlep and Add bag sit on their own row, right under the language button.
   let qa = $('#quick-adds');
   if (!qa) { qa = document.createElement('div'); qa.id = 'quick-adds'; document.body.appendChild(qa); }
-  qa.innerHTML = m ? `<button class="primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button><button class="primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : '';
+  qa.innerHTML = m ? `<button class="primary ib" data-act="add-schlep">${ibx(ICONS.schlep, t('Log schlep'))}</button><button class="primary ib" data-act="add-bag">${ibx(ICONS.bag, t('Add bag'))}</button>` : '';
   document.documentElement.classList.toggle('has-adds', !!m);
   requestAnimationFrame(fitSearch);
   renderViewToggle();
@@ -455,7 +459,7 @@ const closeLangMenu = () => { if (!$('#lang-pop').hidden) { $('#lang-pop').hidde
 function renderStats() {
   const total = world.schleps.reduce((n, s) => n + km(s), 0);
   $('#stats').innerHTML = `<b>${world.schlepers.length}</b> ${esc(t('schlepers'))} · <b>${world.bags.length}</b> ${esc(t('bags'))} · <b>${world.schleps.length}</b> ${esc(t('schleps'))} · <b>${fmtKm(total)}</b> ${esc(t('km schlepped'))}`;
-  $('#legend').innerHTML = `<span><i class="sch"></i>${esc(t('Schlepers'))}</span><span><i class="rt"></i>${esc(t('Schleps'))}</span><span><i class="pin"></i>${esc(t('Pins'))}</span><span><i class="op"></i>${esc(t('Outposts'))}</span>`;
+  $('#legend').innerHTML = `<span><i class="sch"></i>${esc(t('Schlepers'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--ink)">${ICONS.bag}</b>${esc(t('Bags'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--c-schlep)">${ICONS.schlep}</b>${esc(t('Schleps'))}</span><span><i class="pin"></i>${esc(t('Pins'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--c-outpost)">${ICONS.outpost}</b>${esc(t('Outposts'))}</span>`;
   $('#view-label').textContent = state.flat ? t('FLAT · GOOGLE MAPS') : t('GLOBE');
 }
 
@@ -496,12 +500,12 @@ function renderFeed() {
     h += `<div class="scope mono">${esc(t('Voted up by schlepers. Tap ▲ or ▼ to weigh in.'))}</div>`;
     h += items.map(({ type, x }) => { const p = S.get(x.schleper_id) || {};
       return type === 'bag'
-        ? `<div class="row">${voteHtml('bag', x.id)}<div class="thumb">${bagPic(x)}</div><div class="body"><span class="kind-tag">${esc(t('Bag'))}</span><div class="title bagname">${esc(bagName(x))}</div><button class="ghost small mono" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)}</button></div></div>`
-        : `<div class="row click ${state.hot === x.id ? 'hot' : ''}" data-act="open-schlep" data-id="${esc(x.id)}">${voteHtml('schlep', x.id)}<div class="body"><span class="kind-tag">${esc(t('Schlep'))}</span><div class="title">${tx('schlep', x.id, 'title', x.title, x.schleper_id)}</div><div class="dim">${esc(routeText(x))}</div><div class="mono">@${esc(p.handle)} · ${fmtKm(km(x))} km</div></div></div>`; }).join('') || empty(t('Nothing to vote on yet.'));
+        ? `<div class="row">${voteHtml('bag', x.id)}<div class="thumb">${bagPic(x)}</div><div class="body"><span class="kind-tag">${ICONS.bag} ${esc(t('Bag'))}</span><div class="title bagname">${esc(bagName(x))}</div><button class="ghost small mono" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)}</button></div></div>`
+        : `<div class="row click ${state.hot === x.id ? 'hot' : ''}" data-act="open-schlep" data-id="${esc(x.id)}">${voteHtml('schlep', x.id)}<div class="body"><span class="kind-tag">${ICONS.schlep} ${esc(t('Schlep'))}</span><div class="title">${tx('schlep', x.id, 'title', x.title, x.schleper_id)}</div><div class="dim">${esc(routeText(x))}</div><div class="mono">@${esc(p.handle)} · ${fmtKm(km(x))} km</div></div></div>`; }).join('') || empty(t('Nothing to vote on yet.'));
   } else if (state.tab === 'outposts') {
     const list = (world.outposts || []).filter((o) => (!state.okind || o.kind === state.okind) && inView(o.lat, o.lng)).sort((a, b) => score('outpost', b.id) - score('outpost', a.id)).slice(0, 80);
     h += `<div class="okinds">${[['', '', t('All')], ...OUTPOST_KINDS.map((k) => [k, KIND[k].icon, t(KIND[k].label)])].map(([k, ic, l]) => `<button class="chip ${state.okind === k ? 'active' : ''}" data-act="okind" data-k="${k}">${ic}${esc(l)}</button>`).join('')}</div>`;
-    h += `<div class="op-section"><div class="scope-row"><div class="scope mono">${esc(zoomedIn() ? t('Outposts in view') : t('All outposts · zoom in to narrow'))} ${opQ()}</div>${me() ? `<button class="small primary" data-act="add-outpost">+ ${esc(t('Add outpost'))}</button>` : ''}</div>${OP_HELP()}</div>`;
+    h += `<div class="op-section"><div class="scope-row"><div class="scope mono">${esc(zoomedIn() ? t('Outposts in view') : t('All outposts · zoom in to narrow'))} ${opQ()}</div>${me() ? `<button class="small primary ib" data-act="add-outpost">${ibx(ICONS.outpost, t('Add outpost'))}</button>` : ''}</div>${OP_HELP()}</div>`;
     h += list.map(outpostRow).join('') || empty(zoomedIn() ? t('No outposts saved in this area yet.') : t('No outposts saved yet.'));
   } else {
     const onMap = state.peopleScope === 'map';
@@ -528,7 +532,7 @@ setInterval(() => { if (globe && ((state.tab === 'people' && state.peopleScope =
 // The latest thing a schleper did, for the Following tab.
 function lastAction(sid) {
   const ev = [], when = (...v) => v.find((x) => x) || '';
-  for (const b of world.bags) if (b.schleper_id === sid && !isPrivate(b)) ev.push({ when: when(b.created_at), icon: ICONS.storage, text: t('Added a bag: {name}', { name: bagName(b) }) });
+  for (const b of world.bags) if (b.schleper_id === sid && !isPrivate(b)) ev.push({ when: when(b.created_at), icon: ICONS.bag, text: t('Added a bag: {name}', { name: bagName(b) }) });
   for (const x of world.schleps) if (x.schleper_id === sid && !isPrivate(x)) ev.push({ when: when(x.created_at, x.start_date), icon: ICONS.schlep, text: t('Logged a schlep: {title}', { title: x.title || routeText(x) }) });
   const mineSch = new Set(world.schleps.filter((x) => x.schleper_id === sid && !isPrivate(x)).map((x) => x.id));
   for (const mo of world.moments || []) if (mineSch.has(mo.schlep_id)) ev.push({ when: when(mo.created_at, mo.date), icon: mo.kind === 'pin' ? (PINCAT[mo.category] || {}).icon || ICONS.fun : ICONS.fun,
@@ -595,7 +599,7 @@ function renderDrawer() {
     el.hidden = false;
     el.innerHTML = `<div class="profile-head"><button class="ghost close" data-act="close-drawer" aria-label="${esc(t('Close'))}">✕</button><div class="mono">${esc(t('City'))}</div><h2>${ccFromPlace(c.label) ? flagImg(ccFromPlace(c.label)) + ' ' : ''}${esc(city(c.label))}</h2>
       <div class="statline"><div><b>${based.length}</b><span class="mono">${esc(t('based here'))}</span></div><div><b>${arriving.length}</b><span class="mono">${esc(t('schleps'))}</span></div><div><b>${outs.length}</b><span class="mono">${esc(t('outposts'))}</span></div><div><b>${(row ? row.pts : 0).toLocaleString(langTag())}</b><span class="mono">${esc(t('pts'))}</span></div></div></div>
-      <div class="section op-section"><h3><span>${esc(t('Outposts'))} ${opQ()}</span>${me() ? `<button class="small primary" data-act="add-outpost" data-lat="${c.lat}" data-lng="${c.lng}">+ ${esc(t('Add outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts saved here yet. Know a good bag shop, repair place or luggage storage?'))}</div>`}</div>
+      <div class="section op-section"><h3><span class="h-ico">${ICONS.outpost}${esc(t('Outposts'))} ${opQ()}</span>${me() ? `<button class="small primary ib" data-act="add-outpost" data-lat="${c.lat}" data-lng="${c.lng}">${ibx(ICONS.outpost, t('Add outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts saved here yet. Know a good bag shop, repair place or luggage storage?'))}</div>`}</div>
       ${arriving.length ? `<div class="section"><h3><span>${esc(t('Schleps here'))}</span></h3>${arriving.slice(0, 20).map((x) => { const p = S.get(x.schleper_id) || {}; return `<div class="row click" data-act="open-schlep" data-id="${esc(x.id)}"><div class="body"><div class="title">${tx('schlep', x.id, 'title', x.title, x.schleper_id)}</div><div class="dim">${esc(routeText(x))}</div><div class="mono">@${esc(p.handle)}</div></div></div>`; }).join('')}</div>` : ''}
       ${based.length ? `<div class="section"><h3><span>${esc(t('Based here'))}</span></h3>${based.map((x) => `<div class="row click" data-act="open-schleper" data-id="${esc(x.id)}">${avatar(x)}<div class="body"><div class="title">${esc(x.display_name)}</div><div class="mono">@${esc(x.handle)}</div><div class="dim">${tx('schleper', x.id, 'bio', x.bio, x.id)}</div></div></div>`).join('')}</div>` : ''}`;
     return;
@@ -607,7 +611,7 @@ function renderDrawer() {
     <div class="statline"><div><b>${bags.length}</b><span class="mono">${esc(t('bags'))}</span></div><div><b>${schleps.length}</b><span class="mono">${esc(t('schleps'))}</span></div><div><b>${fmtKm(total)}</b><span class="mono">km</span></div><div><b>${outpostsOf(s.id).length}</b><span class="mono">${esc(t('outposts'))}</span></div><div><b>${followers(s.id)}</b><span class="mono">${esc(t('followers'))}</span></div></div>
     <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">${followBtn(s)}${mine ? `<button class="small" data-act="edit-profile">${esc(t('Edit profile'))}</button>` : ''}<button class="small" data-act="fly-home" data-id="${esc(s.id)}">${esc(t('Zoom to home'))}</button></div></div>`;
 
-  h += `<div class="section"><h3><span>${esc(t('Trunk'))}</span>${mine ? `<button class="small primary" data-act="add-bag">+ ${esc(t('Add bag'))}</button>` : ''}</h3>`;
+  h += `<div class="section"><h3><span class="h-ico">${ICONS.bag}${esc(t('Trunk'))}</span>${mine ? `<button class="small primary ib" data-act="add-bag">${ibx(ICONS.bag, t('Add bag'))}</button>` : ''}</h3>`;
   h += bags.length ? `<div class="trunk">${bags.map((b, bi) => {
     const m = M.get(b.model_id), twins = world.bags.filter((x) => x.model_id === b.model_id && x.schleper_id !== s.id).length;
     return `<div class="bag" data-bag="${esc(b.id)}">${bi < 6 ? `<span class="ring-dot" style="--rc:var(--ring-${bi + 1})" title="${esc(t('This bag’s ring around the home base'))}"></span>` : ''}<div class="pic">${bagPic(b, true)}</div><div><div class="title bagname">${mine && isPrivate(b) ? `<span class="lock" title="${esc(t('Private'))}">${LOCK}</span> ` : ''}${esc(bagName(b))}</div>${b.nickname ? `<div class="dim">“${esc(b.nickname)}”</div>` : ''}<div class="mono">${esc(catName(m ? m.category : ''))}</div></div>${modelChips(m)}
@@ -620,7 +624,7 @@ function renderDrawer() {
   }).join('')}</div>` : `<div class="dim">${esc(mine ? t('Your trunk is empty. Add the bag you travel with most.') : t('Nothing in this trunk yet.'))}</div>`;
   h += `</div>`;
 
-  h += `<div class="section"><h3><span>${esc(t('Schleps'))}</span>${mine ? `<button class="small primary" data-act="add-schlep">+ ${esc(t('Log schlep'))}</button>` : ''}</h3>`;
+  h += `<div class="section"><h3><span class="h-ico">${ICONS.schlep}${esc(t('Schleps'))}</span>${mine ? `<button class="small primary ib" data-act="add-schlep">${ibx(ICONS.schlep, t('Log schlep'))}</button>` : ''}</h3>`;
   h += schleps.length ? schleps.map((x) => {
     const hot = state.hot === x.id, carried = (x.bag_ids || '').split(',').map((id) => G.get(id)).filter(Boolean);
     let d = '';
@@ -652,7 +656,7 @@ function renderDrawer() {
     }).join('')}</div>`;
   }
   const outs = outpostsOf(s.id).sort((a, b) => score('outpost', b.id) - score('outpost', a.id));
-  if (outs.length || mine) h += `<div class="section op-section"><h3><span>${esc(t('Outposts saved'))} ${opQ()}</span>${mine ? `<button class="small primary" data-act="add-outpost">+ ${esc(t('Add outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts yet. Save a bag shop, repair place or luggage storage you rate.'))}</div>`}</div>`;
+  if (outs.length || mine) h += `<div class="section op-section"><h3><span class="h-ico">${ICONS.outpost}${esc(t('Outposts saved'))} ${opQ()}</span>${mine ? `<button class="small primary ib" data-act="add-outpost">${ibx(ICONS.outpost, t('Add outpost'))}</button>` : ''}</h3>${OP_HELP()}${outs.map(outpostRow).join('') || `<div class="dim">${esc(t('No outposts yet. Save a bag shop, repair place or luggage storage you rate.'))}</div>`}</div>`;
   const kin = kindred(s.id);
   if (kin.length) h += `<div class="section"><h3><span>${esc(t('Kindred schlepers'))} <button type="button" class="qmark" data-act="kin-help" aria-expanded="false" aria-controls="kin-help" title="${esc(t('Why these schlepers?'))}">?</button></span></h3>
     <p class="kin-help" id="kin-help" hidden>${esc(t('Schlepers whose trunks look like this one. Carrying the exact same bag model counts most, then the same brand or a shared style tag. The tags under each name show what you have in common; tap one to see everyone who shares it.'))}</p>${kin.map(({ s: o, why }) => `<div class="row" style="padding:8px 0">${avatar(o)}<div class="body"><button class="ghost" style="padding:0;font-weight:500" data-act="open-schleper" data-id="${esc(o.id)}">${esc(o.display_name)}</button><div class="mono">@${esc(o.handle)} · ${esc(city(o.home_city))}</div><div class="chips" style="margin-top:4px">${why.slice(0, 4).map((w) => chip(w.t, w.v, w.label)).join('')}</div></div>${followBtn(o)}</div>`).join('')}</div>`;

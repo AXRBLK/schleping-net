@@ -656,3 +656,22 @@ html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 50px); }
 html.has-adds #drawer { top: calc(var(--top-h, 61px) + 90px); }
 html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 90px); }
 @media (max-width: 900px) { html.has-adds body.feed-open #feed { top: calc(var(--top-h, 104px) + 90px); } }
+.h-ico { display: inline-flex; align-items: center; gap: 7px; }
+.h-ico > .ico { width: 15px; height: 15px; color: var(--neon); flex: none; }
+.kind-tag .ico { width: 12px; height: 12px; vertical-align: -2px; }
+/* icon add buttons: + and the icon; the label slides out on hover / focus */
+button.ib { display: inline-flex; align-items: center; gap: 0; white-space: nowrap; }
+button.ib .ib-ico { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; }
+button.ib .ib-ico .ico { width: 17px; height: 17px; }
+button.small.ib .ib-ico .ico { width: 15px; height: 15px; }
+button.ib .ib-txt { display: inline-block; max-width: 0; overflow: hidden; opacity: 0; transition: max-width .25s ease, opacity .2s ease, margin .25s ease; vertical-align: middle; }
+button.ib:hover .ib-txt, button.ib:focus-visible .ib-txt { max-width: 160px; opacity: 1; margin-left: 6px; }
+#quick-adds { align-items: flex-end; }
+#quick-adds button.ib { padding: 8px 11px; }
+#legend .lg-ico { color: var(--dim); }
+#legend .lg-ico .ico { width: 14px; height: 14px; }
+#legend .lgi { display: inline-flex; }
+button.ib .ib-ico svg.ico { width: 20px !important; height: 20px !important; stroke-width: 1.9; }
+button.small.ib .ib-ico svg.ico { width: 17px !important; height: 17px !important; }
+button.ib .ib-ico { gap: 4px; font-size: 15px; }
+#quick-adds button.ib { min-width: 56px; justify-content: center; }
