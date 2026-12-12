@@ -1,5 +1,5 @@
 /* global d3, google */
-import { world, call, findBagPhotos, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, DEFAULT_POINTS, fallbackToDemo, setToken, hasToken, demoSignIn, demoSignOut, resetDemo, isPrivate, OUTPOST_KINDS, PIN_CATEGORIES, DEMO_SWITCH_KEY, LOCAL, DEMO_FALLBACK, BAG_COLORS, MATERIALS } from './api.js';
+import { world, call, findBagPhotos, DEMO, CAN_GO_LIVE, setDemoMode, DEFAULT_CONFIG, DEFAULT_POINTS, fallbackToDemo, setToken, hasToken, demoSignIn, demoSignOut, resetDemo, isPrivate, OUTPOST_KINDS, PIN_CATEGORIES, DEMO_SWITCH_KEY, LOCAL, DEMO_FALLBACK, BAG_COLORS, MATERIALS, LINKISH } from './api.js';
 import { createGlobe, zoomForScale } from './globe.js';
 import { createMap } from './map.js';
 import { prepareBagPhoto } from './cutout.js';
@@ -21,7 +21,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeImg = (u) => (/^https:\/\//.test(u || '') || /^data:image\/(png|jpeg|webp);base64,/.test(u || '') ? u : '');
 
-const state = { sel: null, hot: null, city: null, filter: null, tab: 'cities', okind: '', flat: false, theme: 'night', signedIn: false, orig: new Set() };
+const state = {
+  openNotes: new Set(), noteDrafts: {}, sel: null, hot: null, city: null, filter: null, tab: 'cities', okind: '', flat: false, theme: 'night', signedIn: false, orig: new Set() };
 let globe, mapApi = null, logo = null;
 
 /* ---------------- lookups ---------------- */
@@ -83,10 +84,12 @@ function pointsBreakdown(sid, withPrivate = false) {
   const outs = (world.outposts || []).filter((o) => o.schleper_id === sid);
   const upvotes = sum([...bags.map((b) => 'bag:' + b.id), ...sch.map((s) => 'schlep:' + s.id), ...outs.map((o) => 'outpost:' + o.id)], (k) => Math.max(0, world.scores[k] || 0));
   const kmTotal = sum(sch, km);
+  // a note on someone else's outpost scores once per outpost
+  const ownOut = new Set(outs.map((o) => o.id)), noted = new Set((world.outpostnotes || []).filter((n) => n.schleper_id === sid && !ownOut.has(n.outpost_id)).map((n) => n.outpost_id));
   return [
     ['pin_verified', verified.length], ['pin_unverified', pins.length - verified.length], ['new_country', countries.size],
     ['repair_with_photo', withPhoto], ['repair_no_photo', fixes.length - withPhoto], ['schlep_logged', sch.length],
-    ['bag_added', bags.length], ['upvote_received', upvotes], ['per_100_km', Math.floor(kmTotal / 100)], ['outpost_added', outs.length],
+    ['bag_added', bags.length], ['upvote_received', upvotes], ['per_100_km', Math.floor(kmTotal / 100)], ['outpost_added', outs.length], ['outpost_note', noted.size],
   ].map(([rule, n]) => ({ rule, n, each: rules[rule] || 0, pts: n * (rules[rule] || 0) }));
 }
 const schleperPoints = (sid) => sum(pointsBreakdown(sid), (x) => x.pts);
@@ -103,8 +106,9 @@ const RULE_HOW = {
   upvote_received: 'Other schlepers voting up your bags, schleps and outposts. Downvotes cancel them out.',
   per_100_km: 'Distance across all your public schleps, every leg including the trip home.',
   outpost_added: 'Save a bag shop, repair shop or luggage storage from the Outposts tab or a city panel. Store pins on a schlep count too.',
+  outpost_note: 'Add a note to an outpost someone else saved. Counts once per outpost.',
 };
-const RULE_LABEL = { pin_verified: 'Verified pins', pin_unverified: 'Other pins', new_country: 'New countries, verified', repair_with_photo: 'Repairs with a photo', repair_no_photo: 'Repairs without a photo', schlep_logged: 'Schleps logged', bag_added: 'Bags in the trunk', upvote_received: 'Upvotes received', per_100_km: 'Every 100 km', outpost_added: 'Outposts saved' };
+const RULE_LABEL = { pin_verified: 'Verified pins', pin_unverified: 'Other pins', new_country: 'New countries, verified', repair_with_photo: 'Repairs with a photo', repair_no_photo: 'Repairs without a photo', schlep_logged: 'Schleps logged', bag_added: 'Bags in the trunk', upvote_received: 'Upvotes received', per_100_km: 'Every 100 km', outpost_added: 'Outposts saved', outpost_note: 'Notes on outposts' };
 // Top cities: every public schlep credits the cities it arrives in with the km of the leg that
 // got there, the pins dropped nearest them, and any new-country bonus earned on those pins.
 const cityKey = (label) => city(label).toLowerCase();
@@ -541,8 +545,39 @@ function renderFeed() {
 const OP_HELP = () => `<p class="op-help" hidden>${esc(t('Outposts are places schlepers save so others can find them: bag and gear shops, repair shops that fix zips, wheels and straps, and luggage storage. Vote the good ones up. Saving one earns {n} points.', { n: P().outpost_added }))}</p>`;
 const opQ = () => `<button type="button" class="qmark" data-act="op-help" aria-expanded="false" title="${esc(t('What’s an outpost?'))}">?</button>`;
 const outpostsOf = (sid) => (world.outposts || []).filter((o) => o.schleper_id === sid);
+// Outpost notes: anyone signed in can add one. Bullets, italics and underline; no links. Most hearts first.
+function noteHtml(body) {
+  const inline = (x) => esc(x).replace(/__(.+?)__/g, '<u>$1</u>').replace(/\*(.+?)\*/g, '<em>$1</em>');
+  const out = []; let list = [];
+  const flush = () => { if (list.length) { out.push(`<ul>${list.map((li) => `<li>${inline(li)}</li>`).join('')}</ul>`); list = []; } };
+  for (const line of String(body || '').split('\n')) {
+    const m = line.match(/^\s*[-•*]\s+(.*)$/);
+    if (m) list.push(m[1]); else { flush(); if (line.trim()) out.push(`<p>${inline(line)}</p>`); }
+  }
+  flush();
+  return out.join('');
+}
+const HEART = ICO('<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>');
+const notesOf = (oid) => (world.outpostnotes || []).filter((n) => n.outpost_id === oid).map((n) => ({ ...n, hearts: Math.max(0, world.scores['note:' + n.id] || 0) }))
+  .sort((a, b) => b.hearts - a.hearts || String(b.created_at).localeCompare(String(a.created_at)));
+function notesBlock(o) {
+  const list = notesOf(o.id), open = state.openNotes.has(o.id), m = me();
+  const head = `<button class="ghost notes-toggle" data-act="toggle-notes" data-id="${esc(o.id)}" aria-expanded="${open}">${esc(list.length ? t('Notes · {n}', { n: list.length }) : t('Add a note'))}<svg viewBox="0 0 8 12" width="6" height="9" aria-hidden="true"><path d="${open ? 'M1 4l3 3 3-3' : 'M2 1.5L6 6l-4 4.5'}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  if (!open) return `<div class="notes" data-act="noop">${head}${list[0] ? `<div class="note-peek">${esc(String(list[0].body).replace(/[*_]|^\s*-\s+/gm, '').split('\n')[0])}</div>` : ''}</div>`;
+  const rows = list.map((n) => { const a = S.get(n.schleper_id) || {}, mine = m && n.schleper_id === m.id, on = !!world.myVotes['note:' + n.id];
+    return `<div class="note-item"><button class="heart ${on ? 'on' : ''}" data-act="heart-note" data-id="${esc(n.id)}" aria-pressed="${on}" ${mine ? 'disabled title="' + esc(t('Your note')) + '"' : `aria-label="${esc(t('Heart this note'))}"`}>${HEART}<span>${n.hearts}</span></button><div class="note-main"><div class="note-body">${noteHtml(n.body)}</div><div class="saved-by mono">${a.handle ? `<button class="ghost link" data-act="open-schleper" data-id="${esc(a.id)}">@${esc(a.handle)}</button>` : ''}${n.created_at ? ' · ' + esc(ago(n.created_at)) : ''}${mine ? ` · <button class="ghost link" data-act="delete-note" data-id="${esc(n.id)}">${esc(t('Delete'))}</button>` : ''}</div></div></div>`; }).join('');
+  const draft = state.noteDrafts[o.id] || '';
+  const composer = m ? `<div class="note-compose"><div class="note-tools" role="toolbar" aria-label="${esc(t('Formatting'))}"><button type="button" class="ghost" data-act="note-fmt" data-f="ul" data-id="${esc(o.id)}" title="${esc(t('Bulleted list'))}" aria-label="${esc(t('Bulleted list'))}">${ICO('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/>')}</button><button type="button" class="ghost" data-act="note-fmt" data-f="i" data-id="${esc(o.id)}" title="${esc(t('Italic'))}" aria-label="${esc(t('Italic'))}"><em>I</em></button><button type="button" class="ghost" data-act="note-fmt" data-f="u" data-id="${esc(o.id)}" title="${esc(t('Underline'))}" aria-label="${esc(t('Underline'))}"><u>U</u></button><span class="mono dim note-hint">${esc(t('No links'))}</span></div><textarea class="note-input" data-id="${esc(o.id)}" maxlength="600" rows="3" placeholder="${esc(t('What should other schlepers know?'))}">${esc(draft)}</textarea><div class="note-actions"><span class="err note-err" role="alert"></span><button class="small primary" data-act="post-note" data-id="${esc(o.id)}">${esc(t('Post note'))}${o.schleper_id !== m.id && !list.some((n) => n.schleper_id === m.id) ? ` <span class="pts-tag">+${P().outpost_note || 0}</span>` : ''}</button></div></div>`
+    : `<button class="small" data-act="sign-in">${esc(t('Sign in to add a note'))}</button>`;
+  return `<div class="notes open" data-act="noop">${head}${rows}${composer}</div>`;
+}
+function contactLine(o) {
+  const site = o.website ? String(o.website).replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') : '';
+  if (!o.phone && !site) return '';
+  return `<div class="contact mono">${o.phone ? `<a href="tel:${esc(String(o.phone).replace(/[^+0-9]/g, ''))}" data-act="noop">${ICO('<path d="M5 3.5h3.2l1.5 4-2 1.3a10 10 0 0 0 5.5 5.5l1.3-2 4 1.5V17a2 2 0 0 1-2 2A15.5 15.5 0 0 1 3 5.5a2 2 0 0 1 2-2z"/>')}${esc(o.phone)}</a>` : ''}${site ? `<a href="${esc(o.website)}" target="_blank" rel="noopener nofollow" data-act="noop">${ICO('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5c-2.5-2.4-3.7-5.2-3.7-8.5s1.2-6.1 3.7-8.5"/>')}${esc(site.length > 28 ? site.slice(0, 27) + '…' : site)}</a>` : ''}</div>`;
+}
 const outpostRow = (o) => { const p = S.get(o.schleper_id) || {}, k = KIND[o.kind] || KIND.shop;
-  return `<div class="row click outpost-row ${state.hotOutpost === o.id ? 'hot' : ''}" data-act="fly-outpost" data-id="${esc(o.id)}" data-outpost="${esc(o.id)}">${voteHtml('outpost', o.id)}<div class="body"><span class="kind-tag">${k.icon} ${esc(t(k.label))}</span><button class="ghost title outpost-name" data-act="fly-outpost" data-id="${esc(o.id)}">${esc(o.name)}</button><div class="mono">${o.cc ? flagImg(o.cc) + ' ' : ''}${esc(city(o.city || ''))}</div>${p.handle ? `<div class="saved-by mono">${esc(t('Saved by'))} <button class="ghost link" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)}</button>${o.created_at ? ' · ' + esc(fmtDay(String(o.created_at).slice(0, 10))) : ''}</div>` : ''}${o.note ? `<div class="dim">${tx('outpost', o.id, 'note', o.note, o.schleper_id)}</div>` : ''}${world.me && o.schleper_id === world.me ? `<button class="small" data-act="delete-outpost" data-id="${esc(o.id)}">${esc(t('Delete'))}</button>` : ''}</div></div>`; };
+  return `<div class="row click outpost-row ${state.hotOutpost === o.id ? 'hot' : ''}" data-act="fly-outpost" data-id="${esc(o.id)}" data-outpost="${esc(o.id)}">${voteHtml('outpost', o.id)}<div class="body"><span class="kind-tag">${k.icon} ${esc(t(k.label))}</span><button class="ghost title outpost-name" data-act="fly-outpost" data-id="${esc(o.id)}">${esc(o.name)}</button><div class="mono">${o.cc ? flagImg(o.cc) + ' ' : ''}${esc(city(o.city || ''))}</div>${p.handle ? `<div class="saved-by mono">${esc(t('Saved by'))} <button class="ghost link" data-act="open-schleper" data-id="${esc(p.id)}">@${esc(p.handle)}</button>${o.created_at ? ' · ' + esc(fmtDay(String(o.created_at).slice(0, 10))) : ''}</div>` : ''}${o.note ? `<div class="dim">${tx('outpost', o.id, 'note', o.note, o.schleper_id)}</div>` : ''}${contactLine(o)}${notesBlock(o)}${world.me && o.schleper_id === world.me ? `<button class="small" data-act="delete-outpost" data-id="${esc(o.id)}">${esc(t('Delete'))}</button>` : ''}</div></div>`; };
 // The Schlepers and Outposts tabs follow the map; re-draw them only when what's in view changes.
 function viewSig() {
   if (state.tab !== 'people' && state.tab !== 'outposts') return '';
@@ -1484,7 +1519,7 @@ function openSchlepForm(editId) {
     const route = stops.map((x, i) => ({ label: x.picker.value.label, lat: x.picker.value.lat, lng: x.picker.value.lng, start: x.date.value || (i ? '' : f.start.value) }));
     const last = route[route.length - 1], before = new Set(world.schleps.map((s) => s.id)), r = ret.value;
     const tripPins = pins.filter((x) => x.picker.value).map((x) => { const v = x.picker.value, near = [...route].sort((p1, p2) => nearKm(p1, v) - nearKm(p2, v))[0];
-      return { id: x.id || undefined, category: x.cat, name: v.name || String(v.label).split(' · ')[0], place: v.label, address: String(v.label).split(' · ')[1] || '', lat: v.lat, lng: v.lng, cc: v.cc || '', city: near ? near.label : '', note: x.note.value, date: x.id ? x.date0 : (near ? near.start : '') }; });
+      return { id: x.id || undefined, phone: (x.contact || {}).phone || '', website: (x.contact || {}).website || '', category: x.cat, name: v.name || String(v.label).split(' · ')[0], place: v.label, address: String(v.label).split(' · ')[1] || '', lat: v.lat, lng: v.lng, cc: v.cc || '', city: near ? near.label : '', note: x.note.value, date: x.id ? x.date0 : (near ? near.start : '') }; });
     clearInterval(titleTimer);
     await call(ed ? 'updateSchlep' : 'addSchlep', { id: ed ? ed.id : undefined, pins: tripPins, title: f.title.value || autoTitle(), origin_city: a.label, origin_lat: a.lat, origin_lng: a.lng, dest_city: last.label, dest_lat: last.lat, dest_lng: last.lng,
       stops: route, return: r ? { label: r.label, lat: r.lat, lng: r.lng } : null,
@@ -1556,7 +1591,7 @@ function openSchlepForm(editId) {
     row.innerHTML = `<button type="button" class="pin-cat" title="${esc(cat ? t(PINCAT[cat].label) + ' · ' + t('tap to change') : t('Pick a category'))}">${catBtn(cat)}</button><div class="stop-pick"></div><input class="pin-note" maxlength="300" placeholder="${esc(t('Note'))}"><button type="button" class="stop-btn del" aria-label="${esc(t('Remove this pin'))}">✕</button>`;
     const last = stops.map((x) => x.picker.value).filter(Boolean).pop();
     const init = mo && isFinite(+mo.lat) && mo.lat !== '' ? { label: mo.place || mo.title, name: mo.title, lat: +mo.lat, lng: +mo.lng, cc: mo.pin_cc || '' } : null;
-    const entry = { cat, row, id: mo ? mo.id : null, date0: mo ? mo.date : '', picker: cityPicker($('.stop-pick', row), init, () => {}, { places: cfg().place_search !== false, near: last ? { lat: last.lat, lng: last.lng } : null }), note: $('.pin-note', row) };
+    const entry = { cat, row, id: mo ? mo.id : null, date0: mo ? mo.date : '', contact: {}, picker: cityPicker($('.stop-pick', row), init, async (v) => { entry.contact = {}; if (v && v.placeId && mapApi && mapApi.placeContact) entry.contact = await mapApi.placeContact(v.placeId); }, { places: cfg().place_search !== false, near: last ? { lat: last.lat, lng: last.lng } : null }), note: $('.pin-note', row) };
     if (mo) entry.note.value = mo.note || '';
     $('.pin-cat', row).addEventListener('click', () => {
       const i = PIN_CATEGORIES.indexOf(entry.cat); entry.cat = PIN_CATEGORIES[(i + 1) % PIN_CATEGORIES.length];
@@ -1593,16 +1628,23 @@ function openOutpostForm(near) {
     <label>${esc(t('Find the place'))}<div id="op-pick"></div></label>
     <label>${esc(t('Name'))}<input name="name" maxlength="80"></label>
     <label>${esc(t('Kind'))}</label><div class="pin-adds" role="radiogroup" aria-label="${esc(t('Kind'))}">${OUTPOST_KINDS.map((k, i) => `<label class="chip catchip"><input type="radio" name="kind" value="${k}" ${i ? '' : 'checked'}> ${KIND[k].icon} ${esc(t(KIND[k].label))}</label>`).join('')}</div>
+    <div class="contact mono op-contact" hidden></div>
     <label>${esc(t('Why it’s good'))}<textarea name="note" maxlength="300" placeholder="${esc(t('Fixed my zipper while I waited.'))}"></textarea></label>`,
   async (f) => {
     const v = pick.value;
     if (!v) return t('Find the outpost on the map first');
     if (!f.name.value.trim()) return t('Give the outpost a name');
     const nc = nearestCity(v.lat, v.lng);
-    await call('addOutpost', { name: f.name.value, kind: f.querySelector('[name=kind]:checked').value, address: String(v.label).split(' · ')[1] || '', city: nc ? nc.label : '', cc: v.cc || (nc ? nc.cc : ''), lat: v.lat, lng: v.lng, note: f.note.value });
+    await call('addOutpost', { name: f.name.value, kind: f.querySelector('[name=kind]:checked').value, address: String(v.label).split(' · ')[1] || '', city: nc ? nc.label : '', cc: v.cc || (nc ? nc.cc : ''), lat: v.lat, lng: v.lng, note: f.note.value, phone: contact.phone || '', website: contact.website || '' });
     state.tab = 'outposts'; render(); toast(t('Outpost saved. +{n} pts', { n: P().outpost_added }));
   });
-  const pick = cityPicker($('#op-pick', form), null, (v) => { if (!form.name.value.trim() || form.name.dataset.auto) { form.name.value = v.name || String(v.label).split(' · ')[0].split(',')[0]; form.name.dataset.auto = '1'; } }, { places: cfg().place_search !== false, near: c });
+  let contact = {};
+  const pick = cityPicker($('#op-pick', form), null, async (v) => {
+    if (!form.name.value.trim() || form.name.dataset.auto) { form.name.value = v.name || String(v.label).split(' · ')[0].split(',')[0]; form.name.dataset.auto = '1'; }
+    // phone and website from Google, when the place came from a Google search
+    contact = {}; const box = $('.op-contact', form); box.hidden = true;
+    if (v && v.placeId && mapApi && mapApi.placeContact) { const got = await mapApi.placeContact(v.placeId); if (pick.value === v) { contact = got; const html = contactLine(got); box.innerHTML = html ? html.replace(/^<div class="contact mono">|<\/div>$/g, '') : ''; box.hidden = !html; } }
+  }, { places: cfg().place_search !== false, near: c });
   form.name.addEventListener('input', () => { delete form.name.dataset.auto; });
   $('#op-pick input', form).focus();
 }
@@ -1717,6 +1759,7 @@ function runSearch(q) {
 }
 
 /* ---------------- events ---------------- */
+document.addEventListener('input', (e) => { const ta = e.target.closest && e.target.closest('.note-input'); if (ta) { state.noteDrafts[ta.dataset.id] = ta.value; const er = ta.closest('.note-compose').querySelector('.note-err'); if (er) er.textContent = ''; } });
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
   if (!e.target.closest('.search')) $('#q-results').hidden = true;
@@ -1726,6 +1769,37 @@ document.addEventListener('click', async (e) => {
   if (el.closest('#q-results')) { $('#q-results').hidden = true; $('#q').value = ''; }
   switch (d.act) {
     case 'world': goWorld(); break;
+    case 'noop': break;
+    case 'toggle-notes': state.openNotes.has(d.id) ? state.openNotes.delete(d.id) : state.openNotes.add(d.id); render(); break;
+    case 'heart-note': if (needMe()) act('vote', { target_type: 'note', target_id: d.id, value: 1 }); break;
+    case 'delete-note': if (confirm(t('Delete your note?'))) act('deleteOutpostNote', { id: d.id }, t('Note deleted')); break;
+    case 'note-fmt': {
+      const ta = document.querySelector(`.note-input[data-id="${CSS.escape(d.id)}"]`); if (!ta) break;
+      const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value, sel = v.slice(a, b);
+      let next, ca, cb;
+      if (d.f === 'ul') {
+        const ls = v.lastIndexOf('\n', a - 1) + 1, le = v.indexOf('\n', b) < 0 ? v.length : v.indexOf('\n', b), block = v.slice(ls, le);
+        const on = block.split('\n').every((l) => /^\s*-\s/.test(l));
+        const nb = block.split('\n').map((l) => (on ? l.replace(/^\s*-\s/, '') : '- ' + l)).join('\n');
+        next = v.slice(0, ls) + nb + v.slice(le); ca = ls; cb = ls + nb.length;
+      } else {
+        const m = d.f === 'i' ? '*' : '__', word = sel || t('text');
+        next = v.slice(0, a) + m + word + m + v.slice(b); ca = a + m.length; cb = ca + word.length;
+      }
+      ta.value = next.slice(0, 600); state.noteDrafts[d.id] = ta.value; ta.focus(); ta.setSelectionRange(ca, cb);
+      break;
+    }
+    case 'post-note': {
+      if (!needMe()) break;
+      const ta = document.querySelector(`.note-input[data-id="${CSS.escape(d.id)}"]`), err = ta && ta.closest('.note-compose').querySelector('.note-err');
+      const body = ta ? ta.value.trim() : '';
+      if (!body) { if (err) err.textContent = t('Write something first'); break; }
+      if (LINKISH.test(body)) { if (err) err.textContent = t('Links aren’t allowed in notes'); break; }
+      const mine = (world.outpostnotes || []).some((n) => n.schleper_id === world.me && n.outpost_id === d.id), op = (world.outposts || []).find((o) => o.id === d.id);
+      const ok = await act('addOutpostNote', { outpost_id: d.id, body });
+      if (ok !== false) { delete state.noteDrafts[d.id]; render(); toast(op && op.schleper_id !== world.me && !mine ? t('Note posted. +{n} pts', { n: P().outpost_note || 0 }) : t('Note posted')); }
+      break;
+    }
     case 'tab': state.tab = d.tab; renderFeed(); break;
     case 'people-scope': state.peopleScope = d.k; renderFeed(); break;
     case 'toggle-feed': document.body.classList.toggle('feed-open'); break;

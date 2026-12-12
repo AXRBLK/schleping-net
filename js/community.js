@@ -31,7 +31,7 @@ function collect() {
   for (const o of world.outposts || []) {
     if (!ok(o.lat) || !ok(o.lng)) continue;
     const p = S.get(o.schleper_id) || {};
-    out.push({ id: o.id, type: OUTPOST_KINDS.includes(o.kind) ? o.kind : 'shop', name: o.name, city: o.city || '', note: o.note || '', address: o.address || '', lat: +o.lat, lng: +o.lng, by: p.handle || '', votes: (world.scores || {})['outpost:' + o.id] || 0 });
+    out.push({ id: o.id, type: OUTPOST_KINDS.includes(o.kind) ? o.kind : 'shop', name: o.name, city: o.city || '', note: o.note || '', address: o.address || '', lat: +o.lat, lng: +o.lng, by: p.handle || '', votes: (world.scores || {})['outpost:' + o.id] || 0, phone: o.phone || '', website: o.website || '', notes: (world.outpostnotes || []).filter((n) => n.outpost_id === o.id).length });
   }
   for (const m of world.moments || []) {
     if (m.kind !== 'pin' || !ok(m.lat) || !ok(m.lng)) continue;
@@ -52,12 +52,12 @@ function renderList() {
   const list = visible().sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
   $('#cm-count').textContent = `${list.length} of ${places.length} places`;
   $('#cm-list').innerHTML = list.map((x) => { const T = TYPES[x.type];
-    return `<button class="cm-row ${state.hot === x.id ? 'hot' : ''}" data-id="${esc(x.id)}"><i class="cm-dot" style="--c:${T.color}"></i><span class="cm-body"><span class="cm-name">${esc(x.name)}</span><span class="mono dim">${esc(T.label)}${x.city ? ' · ' + esc(x.city) : ''}${x.verified ? ' · verified' : ''}</span>${x.note ? `<span class="dim cm-note">${esc(x.note)}</span>` : ''}${x.by ? `<span class="mono dim">@${esc(x.by)}</span>` : ''}</span></button>`; }).join('') || '<div class="empty">No places match.</div>';
+    return `<div class="cm-row ${state.hot === x.id ? 'hot' : ''}" data-id="${esc(x.id)}" role="button" tabindex="0"><i class="cm-dot" style="--c:${T.color}"></i><span class="cm-body"><span class="cm-name">${esc(x.name)}</span><span class="mono dim">${esc(T.label)}${x.city ? ' · ' + esc(x.city) : ''}${x.verified ? ' · verified' : ''}</span>${x.note ? `<span class="dim cm-note">${esc(x.note)}</span>` : ''}${x.by ? `<span class="mono dim">@${esc(x.by)}${x.notes ? ` · ${x.notes} note${x.notes > 1 ? 's' : ''}` : ''}</span>` : ''}${x.phone || x.website ? `<span class="cm-contact mono">${x.phone ? `<a href="tel:${esc(x.phone.replace(/[^+0-9]/g, ''))}">${esc(x.phone)}</a>` : ''}${x.website ? `<a href="${esc(x.website)}" target="_blank" rel="noopener nofollow">${esc(x.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : ''}</span>` : ''}</span></div>`; }).join('') || '<div class="empty">No places match.</div>';
   if (map) for (const [id, mk] of markers) mk.setMap(list.some((x) => x.id === id) ? map : null);
 }
 function infoHtml(x) {
   const T = TYPES[x.type];
-  return `<div class="cm-info"><div class="cm-info-k" style="color:${T.color}">${esc(T.label)}</div><b>${esc(x.name)}</b>${x.city ? `<div>${esc(x.city)}</div>` : ''}${x.address ? `<div>${esc(x.address)}</div>` : ''}${x.note ? `<p>${esc(x.note)}</p>` : ''}${x.trip ? `<div class="dim">On “${esc(x.trip)}”</div>` : ''}${x.by ? `<div class="dim">Shared by @${esc(x.by)}</div>` : ''}<div class="cm-info-links"><a href="${gmaps(x)}" target="_blank" rel="noopener">Open in Google Maps</a></div></div>`;
+  return `<div class="cm-info"><div class="cm-info-k" style="color:${T.color}">${esc(T.label)}</div><b>${esc(x.name)}</b>${x.city ? `<div>${esc(x.city)}</div>` : ''}${x.address ? `<div>${esc(x.address)}</div>` : ''}${x.note ? `<p>${esc(x.note)}</p>` : ''}${x.trip ? `<div class="dim">On “${esc(x.trip)}”</div>` : ''}${x.by ? `<div class="dim">Shared by @${esc(x.by)}</div>` : ''}<div class="cm-info-links">${x.phone ? `<a href="tel:${esc(x.phone.replace(/[^+0-9]/g, ''))}">Call ${esc(x.phone)}</a>` : ''}${x.website ? `<a href="${esc(x.website)}" target="_blank" rel="noopener nofollow">Website</a>` : ''}<a href="${gmaps(x)}" target="_blank" rel="noopener">Open in Google Maps</a></div></div>`;
 }
 function focus(id) {
   const x = places.find((q) => q.id === id); if (!x) return;
@@ -97,7 +97,7 @@ function kml() {
   const styles = Object.entries(TYPES).map(([k, v]) => { const c = v.color.slice(1); const abgr = 'ff' + c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2);
     return `<Style id="${k}"><IconStyle><color>${abgr}</color><scale>1.1</scale><Icon><href>https://maps.google.com/mapfiles/kml/shapes/${v.kml}.png</href></Icon></IconStyle></Style>`; }).join('');
   const folders = Object.entries(TYPES).map(([k, v]) => { const list = places.filter((p) => p.type === k); if (!list.length) return '';
-    return `<Folder><name>${x(v.group + ' · ' + v.label)}</name>${list.map((p) => `<Placemark><name>${x(p.name)}</name><styleUrl>#${k}</styleUrl><description>${x([v.label, p.city, p.address, p.note, p.trip ? 'On “' + p.trip + '”' : '', p.by ? 'Shared by @' + p.by + ' on Schleping.Net' : 'From Schleping.Net', gmaps(p)].filter(Boolean).join('\n'))}</description><ExtendedData><Data name="kind"><value>${x(v.label)}</value></Data><Data name="city"><value>${x(p.city)}</value></Data><Data name="shared_by"><value>${x(p.by ? '@' + p.by : '')}</value></Data></ExtendedData><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>`).join('')}</Folder>`; }).join('');
+    return `<Folder><name>${x(v.group + ' · ' + v.label)}</name>${list.map((p) => `<Placemark><name>${x(p.name)}</name><styleUrl>#${k}</styleUrl><description>${x([v.label, p.city, p.address, p.note, p.trip ? 'On “' + p.trip + '”' : '', p.phone ? 'Phone: ' + p.phone : '', p.website ? 'Website: ' + p.website : '', p.by ? 'Shared by @' + p.by + ' on Schleping.Net' : 'From Schleping.Net', gmaps(p)].filter(Boolean).join('\n'))}</description><ExtendedData><Data name="kind"><value>${x(v.label)}</value></Data><Data name="city"><value>${x(p.city)}</value></Data><Data name="shared_by"><value>${x(p.by ? '@' + p.by : '')}</value></Data><Data name="phone"><value>${x(p.phone || '')}</value></Data><Data name="website"><value>${x(p.website || '')}</value></Data></ExtendedData><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>`).join('')}</Folder>`; }).join('');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Schleping.Net community map</name><description>${x('Outposts and pins shared by schlepers. ' + SITE)}</description>${styles}${folders}</Document></kml>`;
 }
 function download() {
@@ -110,8 +110,10 @@ function download() {
 document.addEventListener('click', (e) => {
   const chip = e.target.closest('#cm-filters [data-k]');
   if (chip) { const k = chip.dataset.k; state.off.has(k) ? state.off.delete(k) : state.off.add(k); renderFilters(); renderList(); return; }
+  if (e.target.closest('.cm-row a')) return;
   const row = e.target.closest('.cm-row'); if (row) focus(row.dataset.id);
 });
+document.addEventListener('keydown', (e) => { const row = e.target.closest && e.target.closest('.cm-row'); if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); focus(row.dataset.id); } });
 $('#cm-q').addEventListener('input', (e) => { state.q = e.target.value.trim().toLowerCase(); renderList(); });
 $('#cm-kml').addEventListener('click', download);
 $('#cm-help-btn').addEventListener('click', (e) => { const h = $('#cm-help'); h.hidden = !h.hidden; e.currentTarget.setAttribute('aria-expanded', String(!h.hidden)); });

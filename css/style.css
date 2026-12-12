@@ -686,3 +686,37 @@ html.has-adds #lang-busy { top: calc(var(--top-h, 61px) + 54px); }
 .mx-sizelabel { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
 .mx-sizelabel svg { opacity: .8; }
 @media (max-width: 900px) { .mx-sizelabel { display: none; } }
+/* outpost contact line */
+.contact { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 11px; letter-spacing: .02em; }
+.contact a { display: inline-flex; align-items: center; gap: 5px; color: var(--neon); text-decoration: none; }
+.contact a:hover { text-decoration: underline; }
+.contact .ico { width: 13px; height: 13px; }
+.op-contact { margin: -4px 0 10px; }
+/* outpost notes */
+.notes { margin-top: 8px; cursor: default; }
+.notes-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.notes-toggle:hover { color: var(--neon); }
+.note-peek { font-size: 12px; color: var(--dim); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.notes.open { border-left: 2px solid var(--line); padding-left: 10px; }
+.note-item { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.note-item:last-of-type { border-bottom: 0; }
+.note-main { min-width: 0; flex: 1; }
+.note-body { font-size: 13px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.note-body p { margin: 0 0 4px; } .note-body ul { margin: 0 0 4px; padding-left: 18px; } .note-body li { margin: 1px 0; }
+.heart { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 30px; padding: 2px 4px; border: 0; background: none; color: var(--dim); font: 11px var(--mono); cursor: pointer; }
+.heart .ico { width: 17px; height: 17px; transition: transform .15s; }
+.heart:hover:not([disabled]) { color: var(--c-pin, #ff5d7a); }
+.heart:hover:not([disabled]) .ico { transform: scale(1.12); }
+.heart.on { color: var(--c-pin, #ff5d7a); }
+.heart.on .ico path { fill: currentColor; }
+.heart[disabled] { opacity: .55; cursor: default; }
+.note-compose { margin-top: 8px; display: grid; gap: 6px; }
+.note-tools { display: flex; align-items: center; gap: 2px; }
+.note-tools button { width: 28px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font: 14px var(--sans); color: var(--dim); border: 1px solid transparent; }
+.note-tools button:hover { color: var(--neon); border-color: var(--line); }
+.note-tools .ico { width: 15px; height: 15px; }
+.note-hint { margin-left: auto; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+.note-input { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; font: 13px/1.5 var(--sans); }
+.note-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.note-err { font-size: 12px; }
+.pts-tag { font: 10px var(--mono); opacity: .8; }

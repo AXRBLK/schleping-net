@@ -31,11 +31,11 @@ export function setDemoMode(on) {
 
 // Mirrors the Settings and Levels tabs of the config sheet; the live backend sends the real values.
 export const DEFAULT_POINTS = { pin_verified: 100, pin_unverified: 10, new_country: 250, repair_with_photo: 150, repair_no_photo: 0,
-  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1, outpost_added: 20 };
+  schlep_logged: 25, bag_added: 15, upvote_received: 5, per_100_km: 1, outpost_added: 20, outpost_note: 5 };
 export const DEFAULT_CONFIG = { demo_mode: true, show_demo_switch: true, translation: true, place_search: true, leaderboard: true, repairs: true, product_photos: true,
   cutout_model: 'isnet', cutout_bg_match: 22, cutout_edge: 40, scheme: 'tron', tagline: 'The whole world of schlepping', announcement: '', points: DEFAULT_POINTS,
   levels: [{ name: 'Day Tripper', min: 0 }, { name: 'Weekender', min: 250 }, { name: 'Wanderer', min: 750 }, { name: 'Voyager', min: 2000 }, { name: 'Nomad', min: 5000 }, { name: 'Globetrotter', min: 12000 }, { name: 'Legend of the Trunk', min: 30000 }] };
-export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], outposts: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
+export const world = { schlepers: [], brands: [], models: [], bags: [], schleps: [], moments: [], follows: [], repairs: [], outposts: [], outpostnotes: [], scores: {}, myVotes: {}, me: null, config: DEFAULT_CONFIG };
 let idToken = null;
 export const setToken = (t) => { idToken = t; };
 export const hasToken = () => !!idToken;
@@ -159,6 +159,7 @@ function snapshot() {
   }
   db.repairs = db.repairs || [];
   if (!db.outposts) { const fresh = demoWorld(); db.outposts = fresh.outposts; db.votes.push(...fresh.votes.filter((v) => v.target_type === 'outpost')); }
+  if (!db.outpostnotes) { const fresh = demoWorld(); db.outpostnotes = fresh.outpostnotes; db.votes.push(...fresh.votes.filter((v) => v.target_type === 'note')); db.outposts.forEach((o) => { const f = fresh.outposts.find((x) => x.id === o.id); if (f && !o.phone) { o.phone = f.phone; o.website = f.website; } }); }
   const { votes, ...pub } = db;
   const me = demoMe && db.schlepers.some((s) => s.id === demoMe) ? demoMe : null;
   const out = JSON.parse(JSON.stringify({ ...pub, scores, myVotes, me, signedIn: !!demoMe }));
@@ -180,6 +181,10 @@ function bagDetails(p) {
   return { color: BAG_COLORS.includes(p.color) ? p.color : '', material: MATERIALS.includes(p.material) ? p.material : '', capacity_l: cap >= 1 && cap <= 200 ? cap : '' };
 }
 export const PIN_CATEGORIES = ['restaurant', 'cafe', 'fun', 'store'];
+const cleanPhone = (v) => { v = str(v, 40); return /^[+0-9 ().-]{5,40}$/.test(v) ? v : ''; };
+const cleanSite = (v) => { v = str(v, 200); return /^https?:\/\/[^\s<>"]+$/i.test(v) ? v : ''; };
+// Same rule as the backend: notes may not carry links.
+export const LINKISH = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co|app|dev|me|ly|gg|xyz|info|biz|shop|store|link|site)\b)/i;
 function demoOutpost(p) {
   const name = str(p.name, 80);
   if (!name) return { error: 'Give the outpost a name' };
@@ -187,7 +192,7 @@ function demoOutpost(p) {
   if (p.lat === '' || p.lat == null || !isFinite(p.lat) || !isFinite(p.lng)) return { error: 'Find the outpost on the map first' };
   const lat = Math.round(p.lat * 1e5) / 1e5, lng = Math.round(p.lng * 1e5) / 1e5;
   if (db.outposts.some((o) => o.name.toLowerCase() === name.toLowerCase() && Math.abs(o.lat - lat) < 0.0015 && Math.abs(o.lng - lng) < 0.0015)) return { error: 'That outpost is already saved. Upvote it instead.' };
-  db.outposts.push({ id: uid('op'), schleper_id: demoMe, name, kind: p.kind, address: str(p.address, 160), city: str(p.city, 80), cc: /^[A-Z]{2}$/.test(p.cc || '') ? p.cc : '', lat, lng, note: str(p.note, 300), created_at: today() });
+  db.outposts.push({ id: uid('op'), schleper_id: demoMe, name, kind: p.kind, address: str(p.address, 160), city: str(p.city, 80), cc: /^[A-Z]{2}$/.test(p.cc || '') ? p.cc : '', lat, lng, note: str(p.note, 300), created_at: today(), phone: cleanPhone(p.phone), website: cleanSite(p.website) });
   return {};
 }
 function demoCall(action, p) {
@@ -277,7 +282,7 @@ function demoCall(action, p) {
       break;
     }
     case 'addOutpost': { const r = demoOutpost(p); if (r.error) return fail(r.error); break; }
-    case 'deleteOutpost': db.outposts = db.outposts.filter((o) => !(o.id === p.id && o.schleper_id === demoMe)); db.votes = db.votes.filter((v) => !(v.target_type === 'outpost' && v.target_id === p.id)); break;
+    case 'deleteOutpost': db.outposts = db.outposts.filter((o) => !(o.id === p.id && o.schleper_id === demoMe)); db.votes = db.votes.filter((v) => !(v.target_type === 'outpost' && v.target_id === p.id)); db.outpostnotes = (db.outpostnotes || []).filter((n) => n.outpost_id !== p.id); break;
     case 'setPrivate': {
       const list = p.kind === 'bag' ? db.bags : p.kind === 'schlep' ? db.schleps : null;
       if (!list) return fail('Unknown item');
@@ -319,8 +324,24 @@ function demoCall(action, p) {
       break;
     }
     case 'deleteRepair': db.repairs = (db.repairs || []).filter((r) => !(r.id === p.id && r.schleper_id === demoMe)); break;
+    case 'addOutpostNote': {
+      const body = str(p.body, 600);
+      if (!body) return fail('Write something first');
+      if (LINKISH.test(body)) return fail('Links aren’t allowed in notes');
+      if (!db.outposts.some((o) => o.id === p.outpost_id)) return fail('That outpost no longer exists');
+      db.outpostnotes = db.outpostnotes || [];
+      if (db.outpostnotes.filter((n) => n.outpost_id === p.outpost_id && n.schleper_id === demoMe).length >= 3) return fail('Up to 3 notes per outpost');
+      db.outpostnotes.push({ id: uid('on'), outpost_id: p.outpost_id, schleper_id: demoMe, body, created_at: new Date().toISOString() });
+      break;
+    }
+    case 'deleteOutpostNote': {
+      db.outpostnotes = (db.outpostnotes || []).filter((n) => !(n.id === p.id && n.schleper_id === demoMe));
+      db.votes = db.votes.filter((v) => !(v.target_type === 'note' && v.target_id === p.id));
+      break;
+    }
     case 'vote': {
-      if (!['bag', 'schlep', 'outpost'].includes(p.target_type) || ![1, -1].includes(p.value)) return fail('Bad vote');
+      if (!['bag', 'schlep', 'outpost', 'note'].includes(p.target_type) || ![1, -1].includes(p.value) || (p.target_type === 'note' && p.value !== 1)) return fail('Bad vote');
+      if (p.target_type === 'note' && (db.outpostnotes || []).some((n) => n.id === p.target_id && n.schleper_id === demoMe)) return fail('You can’t heart your own note');
       const i = db.votes.findIndex((v) => v.schleper_id === demoMe && v.target_type === p.target_type && v.target_id === p.target_id);
       const prev = i >= 0 ? Number(db.votes[i].value) : 0;
       if (i >= 0) db.votes.splice(i, 1);

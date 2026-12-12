@@ -82,17 +82,27 @@ export async function createMap(el, key, { onExit, onPick, exitZoom = 5 }) {
     async searchPlaces(q, near) {
       try {
         const { Place } = await google.maps.importLibrary('places');
-        const req = { textQuery: q, fields: ['displayName', 'formattedAddress', 'location', 'addressComponents'], maxResultCount: 6 };
+        const req = { textQuery: q, fields: ['id', 'displayName', 'formattedAddress', 'location', 'addressComponents'], maxResultCount: 6 };
         if (near && isFinite(near.lat)) req.locationBias = { center: { lat: near.lat, lng: near.lng }, radius: 50000 };
         const { places } = await Place.searchByText(req);
         return (places || []).map((p) => {
           const c = (p.addressComponents || []).find((x) => x.types.includes('country'));
-          return { name: p.displayName, label: `${p.displayName} · ${p.formattedAddress}`, cc: c ? c.shortText : '', lat: +p.location.lat().toFixed(5), lng: +p.location.lng().toFixed(5) };
+          return { placeId: p.id, name: p.displayName, label: `${p.displayName} · ${p.formattedAddress}`, cc: c ? c.shortText : '', lat: +p.location.lat().toFixed(5), lng: +p.location.lng().toFixed(5) };
         });
       } catch (e) {
         console.warn('Places search unavailable, using geocoder:', e.message);
         return api.geocode(q);
       }
+    },
+    // Phone and website for one picked place. Contact fields cost more, so they're fetched only on a pick.
+    async placeContact(placeId) {
+      if (!placeId) return {};
+      try {
+        const { Place } = await google.maps.importLibrary('places');
+        const pl = new Place({ id: placeId });
+        await pl.fetchFields({ fields: ['internationalPhoneNumber', 'nationalPhoneNumber', 'websiteURI'] });
+        return { phone: pl.internationalPhoneNumber || pl.nationalPhoneNumber || '', website: pl.websiteURI || '' };
+      } catch (e) { console.warn('Place contact unavailable:', e.message); return {}; }
     },
     async geocode(q) {
       const { results } = await geocoder.geocode({ address: q });

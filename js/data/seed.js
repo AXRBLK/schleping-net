@@ -110,7 +110,7 @@ const SAMPLE_COLORS = ['black', 'black', 'black', 'black', 'grey', 'navy', 'oliv
 export const sampleColor = (id) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SAMPLE_COLORS[h % SAMPLE_COLORS.length]; };
 export function demoWorld() {
   const { brands, models } = catalogRows();
-  const t = { schlepers: [], brands, models, bags: [], schleps: [], moments: [], votes: [], follows: [], outposts: [] };
+  const t = { schlepers: [], brands, models, bags: [], schleps: [], moments: [], votes: [], follows: [], outposts: [], outpostnotes: [] };
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const used = new Map(), hash = (str) => { let h = 0; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
@@ -156,6 +156,29 @@ export function demoWorld() {
     const owner = t.schlepers.find((x) => x.handle === handle) || t.schlepers[i % t.schlepers.length];
     t.outposts.push({ id: 'op_demo_' + i, schleper_id: owner.id, name, kind, address: '', city: c.label, cc: c.cc, lat: +(c.lat + dLat).toFixed(5), lng: +(c.lng + dLng).toFixed(5), note, created_at: '2026-11-0' + (1 + (i % 9)) });
     cast('outpost', 'op_demo_' + i);
+  });
+  // Sample contact details, and notes from other schlepers with a few hearts each.
+  const PHONES = ['+81 3-5830-1150', '+1 415-555-0148', '+34 932 68 47 15', '+44 20 7946 0321', '+33 1 42 74 55 10', '+49 30 609 31 642'];
+  t.outposts.forEach((o, i) => { if (i % 3 !== 2) { o.phone = PHONES[i % PHONES.length]; o.website = 'https://example.com/' + o.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'); } });
+  t.outpostnotes = [];
+  const NOTES = [
+    'Ask for the *spare buckle drawer*. They have parts for bags they don’t even sell.',
+    'Went back twice:\n- zipper slider swapped in 10 min\n- strap re-stitched overnight\n- __cash only__',
+    'Small but the staff *really* know packs. Try before you buy.',
+    'Closes early on Sundays. Good place to kill an hour before a train.',
+    '- lockers fit a 40L duffel\n- pay by card\n- *open till midnight*',
+    'They patched a hole in my X-Pac so cleanly I can’t find it.',
+    'Bring the bag clean or they charge a __cleaning fee__.',
+    'Great selection of *sling* bags, not much in big packs.',
+  ];
+  t.outposts.forEach((o, i) => {
+    const n = (i % 3) + (i % 2);
+    for (let k = 0; k < n; k++) {
+      const author = t.schlepers[(i * 5 + k * 7 + 3) % t.schlepers.length]; if (author.id === o.schleper_id) continue;
+      const id = 'on_demo_' + i + '_' + k;
+      t.outpostnotes.push({ id, outpost_id: o.id, schleper_id: author.id, body: NOTES[(i + k * 3) % NOTES.length], created_at: '2026-11-' + String(10 + ((i + k) % 18)).padStart(2, '0') + 'T12:00:00Z' });
+      ids.forEach((voter) => { if (voter !== author.id && rand() > 0.82 - k * 0.1) t.votes.push({ id: 'v' + t.votes.length, schleper_id: voter, target_type: 'note', target_id: id, value: 1, created_at: '2026-11-20' }); });
+    }
   });
   ids.forEach((a) => ids.forEach((b) => { if (a !== b && rand() > 0.78) t.follows.push({ id: 'f' + t.follows.length, follower_id: a, followee_id: b, created_at: '2026-11-01' }); }));
   return t;
