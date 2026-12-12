@@ -142,12 +142,12 @@ const nearKm = (a, b) => d3.geoDistance([+a.lng, +a.lat], [+b.lng, +b.lat]) * 63
 // Line icons (inherit the text colour), used instead of emoji so they match every scheme.
 const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
-  // bag: a duffel (round 1 C)
-  bag: ICO('<rect x="2.5" y="10" width="19" height="9.5" rx="4.75"/><path d="M8 10c0-3.6 8-3.6 8 0"/><path d="M7 14.75h10"/>'),
-  // outpost: a tower with a beacon (glyph set, round 4 D)
-  outpost: ICO('<path d="M12 21V3"/><path d="M6.5 6.5h11M8.5 11h7M10.5 15.5h3"/><circle cx="12" cy="3" r="1.5" fill="currentColor" stroke="none"/>'),
-  // schlep: a spiral that heads out from home (glyph set, round 4 C)
-  schlep: ICO('<path d="M10.35 12a1.95 1.95 0 1 1 3.9 0 3.9 3.9 0 1 1-7.8 0 5.85 5.85 0 1 1 11.7 0H20.3"/><circle cx="21.7" cy="12" r="1.5" fill="currentColor" stroke="none"/>'),
+  // bag: the helmet tote from the logo (look 2)
+  bag: ICO('<path d="M4.5 9h15l-1.3 10.6a1.6 1.6 0 0 1-1.6 1.4H7.4a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 9V7a3.5 3.5 0 0 1 7 0v2"/><rect x="9" y="12.5" width="6" height="4" rx="0.8"/>'),
+  // outpost: a map pin with a flag in it (look 2)
+  outpost: ICO('<path d="M12 22s-7-6.1-7-11.8a7 7 0 0 1 14 0C19 15.9 12 22 12 22z"/><path d="M10 14.5V6.5"/><path d="M10 6.5h5l-1.4 1.8 1.4 1.8h-5"/>'),
+  // schlep: a globe with a flight arc over it (look 2)
+  schlep: ICO('<circle cx="12" cy="13.5" r="7"/><path d="M5 13.5h14M12 6.5c-2.2 2-3.2 4.3-3.2 7s1 5 3.2 7c2.2-2 3.2-4.3 3.2-7s-1-5-3.2-7"/><path d="M3 8.5C6 3.5 15 2 21 5.5" stroke-dasharray="2 2.3"/><circle cx="21" cy="5.5" r="1.4" fill="currentColor" stroke="none"/>'),
   shop: ICO('<path d="M4.5 8.5h15l-1.2 11.1a1.6 1.6 0 0 1-1.6 1.4H7.3a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 11V7.2a3.5 3.5 0 0 1 7 0V11"/>'),
   repair: ICO('<rect x="4" y="3.5" width="10" height="2.5" rx="1"/><rect x="4" y="18" width="10" height="2.5" rx="1"/><path d="M6 6v12M12 6v12M6 10l6-2M6 14l6-2M6 17.5l6-2"/><ellipse cx="19" cy="5.2" rx=".9" ry="1.6"/><path d="M19 7.6V19l-.6 1.8"/><path d="M12 8c2.6-.4 4.4-1.6 5.6-3"/>'),
   storage: ICO('<rect x="4" y="7.5" width="16" height="12" rx="2"/><path d="M9.5 7.5V5.2a.7.7 0 0 1 .7-.7h3.6a.7.7 0 0 1 .7.7v2.3"/><path d="M8 7.5v12M16 7.5v12"/><path d="M7 21v-1.5M17 21v-1.5"/>'),
