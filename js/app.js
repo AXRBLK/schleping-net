@@ -146,8 +146,8 @@ const ICONS = {
   bag: ICO('<rect x="6" y="6.5" width="12" height="12.5" rx="2.5"/><path d="M9.5 6.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2.5"/><path d="M10 10v5.5M14 10v5.5"/><circle cx="9" cy="20.8" r="1"/><circle cx="15" cy="20.8" r="1"/>'),
   // pin: a push pin
   pin: ICO('<g transform="rotate(35 12 12)"><path d="M9 2.5h6"/><path d="M10 2.5v4.5l-2.5 3.5h9L14 7V2.5"/><path d="M12 10.5V21"/></g>'),
-  // outpost: a map pin with a flag in it (look 2)
-  outpost: ICO('<path d="M12 22s-7-6.1-7-11.8a7 7 0 0 1 14 0C19 15.9 12 22 12 22z"/><path d="M10 14.5V6.5"/><path d="M10 6.5h5l-1.4 1.8 1.4 1.8h-5"/>'),
+  // outpost: a radio mast sending out its spot
+  outpost: ICO('<path d="M12 9.5L8 21.5M12 9.5l4 12M9.3 17.6h5.4M10.4 14.2h3.2"/><circle cx="12" cy="7.4" r="1.5" fill="currentColor" stroke="none"/><path d="M8.4 4.4a4.6 4.6 0 0 0 0 6M15.6 4.4a4.6 4.6 0 0 1 0 6M5.6 2.2a8 8 0 0 0 0 10.4M18.4 2.2a8 8 0 0 1 0 10.4"/>'),
   // schlep: a globe with a flight arc over it (look 2)
   schlep: ICO('<circle cx="12" cy="13.5" r="7"/><path d="M5 13.5h14M12 6.5c-2.2 2-3.2 4.3-3.2 7s1 5 3.2 7c2.2-2 3.2-4.3 3.2-7s-1-5-3.2-7"/><path d="M3 8.5C6 3.5 15 2 21 5.5" stroke-dasharray="2 2.3"/><circle cx="21" cy="5.5" r="1.4" fill="currentColor" stroke="none"/>'),
   shop: ICO('<path d="M4.5 8.5h15l-1.2 11.1a1.6 1.6 0 0 1-1.6 1.4H7.3a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 11V7.2a3.5 3.5 0 0 1 7 0V11"/>'),
