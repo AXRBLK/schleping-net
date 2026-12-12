@@ -142,8 +142,10 @@ const nearKm = (a, b) => d3.geoDistance([+a.lng, +a.lat], [+b.lng, +b.lat]) * 63
 // Line icons (inherit the text colour), used instead of emoji so they match every scheme.
 const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONS = {
-  // bag: the helmet tote from the logo (look 2)
-  bag: ICO('<path d="M4.5 9h15l-1.3 10.6a1.6 1.6 0 0 1-1.6 1.4H7.4a1.6 1.6 0 0 1-1.6-1.4z"/><path d="M8.5 9V7a3.5 3.5 0 0 1 7 0v2"/><rect x="9" y="12.5" width="6" height="4" rx="0.8"/>'),
+  // bag: a wheeled suitcase
+  bag: ICO('<rect x="6" y="6.5" width="12" height="12.5" rx="2.5"/><path d="M9.5 6.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2.5"/><path d="M10 10v5.5M14 10v5.5"/><circle cx="9" cy="20.8" r="1"/><circle cx="15" cy="20.8" r="1"/>'),
+  // pin: a push pin
+  pin: ICO('<g transform="rotate(35 12 12)"><path d="M9 2.5h6"/><path d="M10 2.5v4.5l-2.5 3.5h9L14 7V2.5"/><path d="M12 10.5V21"/></g>'),
   // outpost: a map pin with a flag in it (look 2)
   outpost: ICO('<path d="M12 22s-7-6.1-7-11.8a7 7 0 0 1 14 0C19 15.9 12 22 12 22z"/><path d="M10 14.5V6.5"/><path d="M10 6.5h5l-1.4 1.8 1.4 1.8h-5"/>'),
   // schlep: a globe with a flight arc over it (look 2)
@@ -479,7 +481,7 @@ const closeLangMenu = () => { if (!$('#lang-pop').hidden) { $('#lang-pop').hidde
 function renderStats() {
   const total = world.schleps.reduce((n, s) => n + km(s), 0);
   $('#stats').innerHTML = `<b>${world.schlepers.length}</b> ${esc(t('schlepers'))} · <b>${world.bags.length}</b> ${esc(t('bags'))} · <b>${world.schleps.length}</b> ${esc(t('schleps'))} · <b>${fmtKm(total)}</b> ${esc(t('km schlepped'))}`;
-  $('#legend').innerHTML = `<span><i class="sch"></i>${esc(t('Schlepers'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--ink)">${ICONS.bag}</b>${esc(t('Bags'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--c-schlep)">${ICONS.schlep}</b>${esc(t('Schleps'))}</span><span><i class="pin"></i>${esc(t('Pins'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--c-outpost)">${ICONS.outpost}</b>${esc(t('Outposts'))}</span>`;
+  $('#legend').innerHTML = `<span><i class="sch"></i>${esc(t('Schlepers'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--ink)">${ICONS.bag}</b>${esc(t('Bags'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--c-schlep)">${ICONS.schlep}</b>${esc(t('Schleps'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--c-pin)">${ICONS.pin}</b>${esc(t('Pins'))}</span><span class="lg-ico"><b class="lgi" style="color:var(--c-outpost)">${ICONS.outpost}</b>${esc(t('Outposts'))}</span>`;
   $('#view-label').textContent = state.flat ? t('FLAT · GOOGLE MAPS') : t('GLOBE');
 }
 
@@ -555,7 +557,7 @@ function lastAction(sid) {
   for (const b of world.bags) if (b.schleper_id === sid && !isPrivate(b)) ev.push({ when: when(b.created_at), icon: ICONS.bag, text: t('Added a bag: {name}', { name: bagName(b) }) });
   for (const x of world.schleps) if (x.schleper_id === sid && !isPrivate(x)) ev.push({ when: when(x.created_at, x.start_date), icon: ICONS.schlep, text: t('Logged a schlep: {title}', { title: x.title || routeText(x) }) });
   const mineSch = new Set(world.schleps.filter((x) => x.schleper_id === sid && !isPrivate(x)).map((x) => x.id));
-  for (const mo of world.moments || []) if (mineSch.has(mo.schlep_id)) ev.push({ when: when(mo.created_at, mo.date), icon: mo.kind === 'pin' ? (PINCAT[mo.category] || {}).icon || ICONS.fun : ICONS.fun,
+  for (const mo of world.moments || []) if (mineSch.has(mo.schlep_id)) ev.push({ when: when(mo.created_at, mo.date), icon: mo.kind === 'pin' ? ICONS.pin : ICONS.fun,
     text: mo.kind === 'pin' ? t('Dropped a pin: {place}', { place: mo.title || mo.place }) : mo.kind === 'pic' ? t('Added a picture') : mo.kind === 'note' ? t('Added a note') : t('Added a date') });
   for (const r of world.repairs || []) if (r.schleper_id === sid) ev.push({ when: when(r.created_at, r.date), icon: ICONS.repair, text: t('Logged a repair: {title}', { title: r.title || t('Repair') }) });
   for (const o of world.outposts || []) if (o.schleper_id === sid) ev.push({ when: when(o.created_at), icon: ICONS.outpost, text: t('Saved an outpost: {name}', { name: o.name }) });
@@ -1462,7 +1464,7 @@ function openSchlepForm(editId) {
     </div>
     ${bags.length ? `<label>${esc(t('Bags carried'))}</label><div class="bag-picks">${bags.map((b) => `<label class="bag-pick" title="${esc(bagName(b))}"><input type="checkbox" name="bag" value="${esc(b.id)}"${edBags.has(b.id) ? ' checked' : ''}><span class="bp-img">${bagPic(b)}</span><span class="bp-name">${esc(bagName(b))}</span><span class="bp-check" aria-hidden="true">✓</span></label>`).join('')}</div>` : `<p class="note">${esc(t('Add a bag to your trunk first if you want to tag what you carried.'))}</p>`}
     <div class="trip-pins">
-      <div class="route-label">${esc(t('Pins along the way'))}</div>
+      <div class="route-label h-ico">${ICONS.pin}${esc(t('Pins along the way'))}</div>
       <div class="hint">${esc(t('Places worth remembering. Stores also go on the map as outposts.'))}</div>
       <div id="pin-rows"></div>
       <div class="pin-adds">${PIN_CATEGORIES.map((c) => `<button type="button" class="chip" data-addpin="${c}">+ ${PINCAT[c].icon} ${esc(t(PINCAT[c].label))}</button>`).join('')}</div>
